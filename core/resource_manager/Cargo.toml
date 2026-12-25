@@ -7,3 +7,5 @@ edition.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+uuid.workspace = true
+astrava-storage-core = { path = "../storage_core" }

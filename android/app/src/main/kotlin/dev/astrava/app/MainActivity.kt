@@ -91,6 +91,9 @@ class MainActivity : ComponentActivity() {
     private var resourceCount by mutableStateOf<Int?>(null)
     private var resourceItems by mutableStateOf<List<JSONObject>>(emptyList())
     private var resourceImportStatus by mutableStateOf("Select a .mcpack file to import.")
+    private var projectItems by mutableStateOf<List<JSONObject>>(emptyList())
+    private var activeProjectId by mutableStateOf<String?>(null)
+    private var projectStatus by mutableStateOf("Loading project library…")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +124,14 @@ class MainActivity : ComponentActivity() {
                         launchStatus = launchStatus,
                         resourceCount = resourceCount,
                         resourceItems = resourceItems,
+                        projectItems = projectItems,
+                        activeProjectId = activeProjectId,
+                        projectStatus = projectStatus,
+                        onCreateProject = { name, description -> lifecycleScope.launch { createProject(name, description) } },
+                        onOpenProject = { id -> lifecycleScope.launch { openProject(id) } },
+                        onCloseProject = { lifecycleScope.launch { closeProject() } },
+                        onDeleteProject = { id -> lifecycleScope.launch { deleteProject(id) } },
+                        onRefreshProjects = { lifecycleScope.launch { refreshProjectLibrary() } },
                         resourceImportStatus = resourceImportStatus,
                         onImportResource = { resourcePicker.launch(arrayOf("*/*")) },
                         onRefreshResources = { lifecycleScope.launch { refreshResourceLibrary() } },
@@ -138,19 +149,83 @@ class MainActivity : ComponentActivity() {
                 val version = data?.optString("core_version")?.takeIf { !it.isNullOrBlank() }
                 coreStatus = if (version != null) "Ready · Core v$version" else "System Core ready"
 
-                try {
-                    val projects = runtime.dispatch("project.list", JSONObject())
-                        .optJSONObject("data")?.optJSONArray("projects")
-                    projectCount = projects?.length() ?: 0
-                } catch (_: Exception) {
-                    projectCount = null
-                }
+                refreshProjectLibrary()
                 refreshResourceLibrary()
             } catch (error: Exception) {
                 coreStatus = "System Core unavailable · ${error.message ?: "initialization failed"}"
             } catch (_: LinkageError) {
                 coreStatus = "Native Core unavailable"
             }
+        }
+    }
+
+    private fun responseData(response: JSONObject): JSONObject {
+        check(response.optString("status") == "ok") {
+            response.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                ?: "System Core request failed"
+        }
+        return response.optJSONObject("data") ?: JSONObject()
+    }
+
+    private suspend fun refreshProjectLibrary() {
+        try {
+            val runtime = (application as AstravaApplication).runtime
+            val data = responseData(runtime.dispatch("project.list", JSONObject()))
+            val array = data.optJSONArray("projects")
+            val items = ArrayList<JSONObject>()
+            if (array != null) for (index in 0 until array.length()) {
+                array.optJSONObject(index)?.let { items.add(JSONObject(it.toString())) }
+            }
+            val activeData = responseData(runtime.dispatch("project.active", JSONObject()))
+            val session = activeData.optJSONObject("session")
+            activeProjectId = session?.optJSONObject("project")?.optString("id")?.takeIf { it.isNotBlank() }
+            projectItems = items
+            projectCount = items.size
+            projectStatus = if (items.isEmpty()) "Your project library is empty." else "${items.size} project(s) in your library."
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Unable to load project library."
+            projectCount = null
+        }
+    }
+
+    private suspend fun createProject(name: String, description: String) {
+        try {
+            val payload = JSONObject().put("name", name).put("description", description)
+            responseData((application as AstravaApplication).runtime.dispatch("project.create", payload))
+            projectStatus = "Project created."
+            refreshProjectLibrary()
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Project creation failed."
+        }
+    }
+
+    private suspend fun openProject(id: String) {
+        try {
+            responseData((application as AstravaApplication).runtime.dispatch("project.open", JSONObject().put("id", id)))
+            projectStatus = "Project session opened."
+            refreshProjectLibrary()
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Unable to open project."
+        }
+    }
+
+    private suspend fun closeProject() {
+        try {
+            responseData((application as AstravaApplication).runtime.dispatch("project.close", JSONObject()))
+            projectStatus = "Project session closed."
+            refreshProjectLibrary()
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Unable to close project session."
+        }
+    }
+
+    private suspend fun deleteProject(id: String) {
+        try {
+            responseData((application as AstravaApplication).runtime.dispatch("project.delete", JSONObject().put("id", id)))
+            projectStatus = "Project deleted."
+            refreshProjectLibrary()
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Unable to delete project."
         }
     }
 
@@ -197,6 +272,14 @@ private fun AstravaShell(
     launchStatus: String,
     resourceCount: Int?,
     resourceItems: List<JSONObject>,
+    projectItems: List<JSONObject>,
+    activeProjectId: String?,
+    projectStatus: String,
+    onCreateProject: (String, String) -> Unit,
+    onOpenProject: (String) -> Unit,
+    onCloseProject: () -> Unit,
+    onDeleteProject: (String) -> Unit,
+    onRefreshProjects: () -> Unit,
     resourceImportStatus: String,
     onImportResource: () -> Unit,
     onRefreshResources: () -> Unit,
@@ -221,9 +304,15 @@ private fun AstravaShell(
                     coreStatus, projectCount, minecraftInstalled, launchStatus, resourceCount, onLaunch,
                     onNavigate = { selected = it }
                 )
-                AstravaSection.LAUNCHER -> PlaceholderScreen(
-                    "Project workspace", "Create and manage your ASTRAVA projects.",
-                    projectCount?.let { "$it projects in your library" } ?: "Project data unavailable"
+                AstravaSection.LAUNCHER -> ProjectManagerScreen(
+                    projects = projectItems,
+                    activeProjectId = activeProjectId,
+                    status = projectStatus,
+                    onCreate = onCreateProject,
+                    onOpen = onOpenProject,
+                    onClose = onCloseProject,
+                    onDelete = onDeleteProject,
+                    onRefresh = onRefreshProjects
                 )
                 AstravaSection.RESOURCES -> ResourceManagerScreen(
                     resources = resourceItems,

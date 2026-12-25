@@ -89,7 +89,7 @@ pub extern "system" fn Java_dev_astrava_bridge_NativeBridge_nativeDispatch(
         let uses_storage = serde_json::from_str::<serde_json::Value>(&request)
             .ok()
             .and_then(|value| value.get("action").and_then(serde_json::Value::as_str).map(str::to_owned))
-            .map(|action| action.starts_with("profile."))
+            .map(|action| action.starts_with("profile.") || action.starts_with("resource."))
             .unwrap_or(false);
 
         if !uses_storage {

@@ -1,8 +1,10 @@
 package dev.astrava.runtime
 
 import android.content.Context
+import android.net.Uri
 import dev.astrava.bridge.SystemApiClient
 import dev.astrava.platform.MinecraftLaunchManager
+import dev.astrava.platform.ResourceImportManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,6 +21,9 @@ class AstravaRuntime(context: Context) {
     private val appContext = context.applicationContext
     private val api = SystemApiClient()
     private val initializationMutex = Mutex()
+    private val resourceImportManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ResourceImportManager(appContext, this)
+    }
 
     @Volatile
     private var initialized = false
@@ -67,6 +72,16 @@ class AstravaRuntime(context: Context) {
         return withContext(Dispatchers.Main) {
             MinecraftLaunchManager.launch(appContext)
         }
+    }
+
+    /**
+     * Imports a user-selected .mcpack into ASTRAVA-private storage.
+     * The URI must come from an explicit Android document-picker selection.
+     */
+    suspend fun importResource(uri: Uri): JSONObject {
+        initialize()
+        check(initialized) { "ASTRAVA runtime is not initialized" }
+        return resourceImportManager.import(uri)
     }
 
     fun isInitialized(): Boolean = initialized

@@ -18,8 +18,48 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         Err(_) => return dispatch_json(input),
     };
     let action = request.get("action").and_then(Value::as_str).unwrap_or("");
-    if !action.starts_with("profile.") && !action.starts_with("resource.") {
+    if action != "system.status"
+        && !action.starts_with("profile.")
+        && !action.starts_with("resource.")
+    {
         return dispatch_json(input);
+    }
+
+    // system.status is storage-aware: validate the request with the canonical
+    // envelope handler, then report the live connection owned by this store.
+    if action == "system.status" {
+        let validation = dispatch_json(input);
+        let validated: Value = match serde_json::from_str(&validation) {
+            Ok(value) => value,
+            Err(_) => return validation,
+        };
+        if validated.get("status").and_then(Value::as_str) != Some("ok") {
+            return validation;
+        }
+        return match store.schema_version() {
+            Ok(schema_version) => serde_json::to_string(&json!({
+                "request_id": request.get("request_id").and_then(Value::as_str).unwrap_or("unknown"),
+                "api_major": API_MAJOR,
+                "status": "ok",
+                "data": {
+                    "core": "available",
+                    "database": "connected",
+                    "database_schema_version": schema_version,
+                    "network": "not_checked"
+                }
+            })).unwrap_or_else(|_| error_response(
+                request.get("request_id").and_then(Value::as_str).unwrap_or("unknown"),
+                "INTERNAL_ERROR",
+                "Unable to encode response.",
+                true
+            )),
+            Err(_) => error_response(
+                request.get("request_id").and_then(Value::as_str).unwrap_or("unknown"),
+                "STORAGE_ERROR",
+                "Unable to read local database status.",
+                true
+            ),
+        };
     }
 
     // Reuse the stateless dispatcher as the canonical envelope validator. Its
@@ -265,6 +305,19 @@ mod tests {
         assert!(response.contains("NOT_IMPLEMENTED"));
     }
 
+
+    #[test]
+    fn system_status_reports_live_storage_connection() {
+        let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
+        let response = super::dispatch_json_with_storage(
+            r#"{\"request_id\":\"status-1\",\"api_major\":1,\"action\":\"system.status\",\"payload\":{}}"#,
+            &mut store,
+        );
+        let parsed: Value = serde_json::from_str(&response).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["data"]["database"], "connected");
+        assert_eq!(parsed["data"]["database_schema_version"], 1);
+    }
 
     #[test]
     fn profile_create_and_list_use_local_storage() {

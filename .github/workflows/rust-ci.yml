@@ -2,9 +2,20 @@ name: Rust Core CI
 
 on:
   push:
-    branches: [main, develop]
+    branches:
+      - main
+      - develop
+      - 'fix/**'
+      - 'update/**'
+      - 'feature/**'
+      - 'refactor/**'
+      - 'docs/**'
+      - 'release/**'
+      - 'hotfix/**'
   pull_request:
-    branches: [main, develop]
+    branches:
+      - main
+      - develop
   workflow_dispatch:
 
 permissions:
@@ -24,15 +35,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: main
           persist-credentials: false
           fetch-depth: 1
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Format Rust workspace
-        run: cargo fmt --all
+
       - name: Check formatting
         run: cargo fmt --all -- --check
+
       - name: Run tests
         run: cargo test --workspace --all-targets

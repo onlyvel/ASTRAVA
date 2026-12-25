@@ -38,13 +38,10 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
-    let mut profiles = astrava_profile_system::ProfileManager::new(store);
-    let mut resources = astrava_resource_manager::ResourceManager::new(store);
-
     let result: Result<Value, (String, String)> = (|| {
         match action {
             "resource.list" => {
-                let items = resources.list().map_err(resource_error)?;
+                let items = astrava_resource_manager::ResourceManager::new(store).list().map_err(resource_error)?;
                 Ok(json!({ "resources": items }))
             }
             "resource.validate" => {
@@ -57,58 +54,58 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
                 let manifest = payload.get("manifest_json").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "manifest_json is required.".into()))?;
                 let source_uri = payload.get("source_uri").and_then(Value::as_str);
-                let item = resources.import_manifest(manifest, source_uri, now).map_err(resource_error)?;
+                let item = astrava_resource_manager::ResourceManager::new(store).import_manifest(manifest, source_uri, now).map_err(resource_error)?;
                 Ok(json!({ "resource": item }))
             }
             "resource.enable" | "resource.disable" => {
                 let id = payload.get("id").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
-                let item = resources.set_enabled(id, action == "resource.enable").map_err(resource_error)?;
+                let item = astrava_resource_manager::ResourceManager::new(store).set_enabled(id, action == "resource.enable").map_err(resource_error)?;
                 Ok(json!({ "resource": item }))
             }
             "resource.remove" => {
                 let id = payload.get("id").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
-                resources.remove(id).map_err(resource_error)?;
+                astrava_resource_manager::ResourceManager::new(store).remove(id).map_err(resource_error)?;
                 Ok(json!({ "deleted": true, "id": id }))
             }
             "resource.dependencies" => {
                 let id = payload.get("id").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
-                let issues = resources.check_dependencies(id).map_err(resource_error)?;
+                let issues = astrava_resource_manager::ResourceManager::new(store).check_dependencies(id).map_err(resource_error)?;
                 Ok(json!({ "issues": issues }))
             }
             "profile.list" => {
-                let items = profiles.list().map_err(profile_error)?;
+                let items = astrava_profile_system::ProfileManager::new(store).list().map_err(profile_error)?;
                 Ok(json!({ "profiles": items }))
             }
             "profile.create" => {
                 let name = payload.get("name").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile name is required.".into()))?;
                 let description = payload.get("description").and_then(Value::as_str).unwrap_or("");
                 let settings = payload.get("settings").cloned().unwrap_or_else(|| json!({}));
-                let item = profiles.create(name, description, settings, now).map_err(profile_error)?;
+                let item = astrava_profile_system::ProfileManager::new(store).create(name, description, settings, now).map_err(profile_error)?;
                 Ok(json!({ "profile": item }))
             }
             "profile.get" => {
                 let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
-                let item = profiles.get(id).map_err(profile_error)?;
+                let item = astrava_profile_system::ProfileManager::new(store).get(id).map_err(profile_error)?;
                 Ok(json!({ "profile": item }))
             }
             "profile.rename" => {
                 let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
                 let name = payload.get("name").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "New profile name is required.".into()))?;
-                let item = profiles.rename(id, name, now).map_err(profile_error)?;
+                let item = astrava_profile_system::ProfileManager::new(store).rename(id, name, now).map_err(profile_error)?;
                 Ok(json!({ "profile": item }))
             }
             "profile.update_settings" => {
                 let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
                 let settings = payload.get("settings").cloned().ok_or_else(|| ("INVALID_PAYLOAD".into(), "Settings are required.".into()))?;
-                let item = profiles.update_settings(id, settings, now).map_err(profile_error)?;
+                let item = astrava_profile_system::ProfileManager::new(store).update_settings(id, settings, now).map_err(profile_error)?;
                 Ok(json!({ "profile": item }))
             }
             "profile.delete" => {
                 let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
-                profiles.delete(id).map_err(profile_error)?;
+                astrava_profile_system::ProfileManager::new(store).delete(id).map_err(profile_error)?;
                 Ok(json!({ "deleted": true, "id": id }))
             }
             "profile.switch" => Err(("NOT_IMPLEMENTED".into(), "Profile switching requires platform settings adapters and is not available yet.".into())),

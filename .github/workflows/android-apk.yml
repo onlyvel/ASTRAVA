@@ -76,6 +76,22 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 
+      - name: Validate APK package, alignment, and signature
+        env:
+          APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          unzip -t "$APK_PATH"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/aapt"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK_PATH"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK_PATH"
+          "$BUILD_TOOLS/aapt" dump badging "$APK_PATH" | grep -F "package: name='dev.astrava.launcher'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK_PATH" | grep -F "sdkVersion:'26'"
+
       - name: Publish APK to GitHub Release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

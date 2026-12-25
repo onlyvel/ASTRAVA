@@ -11,8 +11,9 @@ const MAX_REQUEST_ID_BYTES: usize = 128;
 const MAX_ACTION_BYTES: usize = 96;
 
 fn error_response(request_id: &str, code: &str, message: &str, retryable: bool) -> String {
+    let safe_request_id = if request_id.is_empty() { "unknown" } else { request_id };
     let value = json!({
-        "request_id": request_id,
+        "request_id": safe_request_id,
         "api_major": API_MAJOR,
         "status": "error",
         "error": {

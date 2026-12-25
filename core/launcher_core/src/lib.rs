@@ -1,6 +1,8 @@
 //! ASTRAVA launcher orchestration core.
 //! Platform-specific operations must be supplied through explicit adapters.
 
+pub mod dispatch;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

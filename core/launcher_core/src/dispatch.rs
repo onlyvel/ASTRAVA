@@ -215,6 +215,34 @@ mod tests {
         assert!(response.contains("NOT_IMPLEMENTED"));
     }
 
+
+    #[test]
+    fn profile_create_and_list_use_local_storage() {
+        let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
+        let created = super::dispatch_json_with_storage(
+            r#"{"request_id":"p-1","api_major":1,"action":"profile.create","payload":{"name":"Survival","description":"Main","settings":{"performance":"lite"}}}"#,
+            &mut store,
+        );
+        assert!(created.contains("\"status\":\"ok\""));
+        assert!(created.contains("Survival"));
+
+        let listed = super::dispatch_json_with_storage(
+            r#"{"request_id":"p-2","api_major":1,"action":"profile.list","payload":{}}"#,
+            &mut store,
+        );
+        assert!(listed.contains("Survival"));
+    }
+
+    #[test]
+    fn profile_actions_reject_invalid_api_envelopes() {
+        let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
+        let response = super::dispatch_json_with_storage(
+            r#"{"request_id":"bad","api_major":99,"action":"profile.list","payload":{}}"#,
+            &mut store,
+        );
+        assert!(response.contains("API_VERSION_UNSUPPORTED"));
+    }
+
     #[test]
     fn rejects_invalid_json() {
         let response = dispatch_json("{");

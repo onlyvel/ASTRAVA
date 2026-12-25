@@ -2,6 +2,7 @@ package dev.astrava.runtime
 
 import android.content.Context
 import dev.astrava.bridge.SystemApiClient
+import dev.astrava.platform.MinecraftLaunchManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +47,26 @@ class AstravaRuntime(context: Context) {
         initialize()
         check(initialized) { "ASTRAVA runtime is not initialized" }
         return api.dispatch(action, payload)
+    }
+
+    /**
+     * Reports whether Android can see the official Minecraft Bedrock package.
+     * This does not inspect Minecraft's files or application data.
+     */
+    fun isMinecraftInstalled(): Boolean =
+        MinecraftLaunchManager.isInstalled(appContext)
+
+    /**
+     * Opens Minecraft only when explicitly called by the host UI.
+     * A Launched result confirms Android accepted the launch request; it does
+     * not confirm that the game finished loading.
+     */
+    suspend fun launchMinecraft(): MinecraftLaunchManager.LaunchResult {
+        initialize()
+        check(initialized) { "ASTRAVA runtime is not initialized" }
+        return withContext(Dispatchers.Main) {
+            MinecraftLaunchManager.launch(appContext)
+        }
     }
 
     fun isInitialized(): Boolean = initialized

@@ -30,12 +30,14 @@ Errors use `status: "error"` and an `error` object containing `code`, `message` 
 - Modules: `module.list`, `module.enable`, `module.disable`
 - Resources: `resource.list`, `resource.import`, `resource.validate`
 - Worlds: `world.list`, `world.backup`, `world.restore`
-- Profiles: `profile.list`, `profile.create`, `profile.switch`
+- Profiles: `profile.list`, `profile.create`, `profile.get`, `profile.rename`, `profile.update_settings`, `profile.delete`, `profile.switch`
 - Performance: `performance.snapshot`, `performance.configure`
 - Updates: `update.check`, `update.install`
 - Social: `social.friends`, `social.message.send`
 - Voice: `voice.session.create`, `voice.session.leave`
 - Developer: `developer.validate_avm`, `developer.module.info`
+
+Profile actions requiring local persistence must be called only after `SystemApiClient.initialize(databasePath)` succeeds. `profile.switch` remains unavailable until platform settings adapters are implemented.
 
 ## Compatibility rules
 

@@ -1,6 +1,7 @@
 package dev.astrava.app
 
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,21 +17,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,15 +45,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import dev.astrava.platform.MinecraftLaunchManager
 import kotlinx.coroutines.launch
-import org.json.JSONArray
+import org.json.JSONObject
 
 private val Midnight = Color(0xFF0B1221)
-private val Panel = Color(0xFF111C2E)
-private val PanelRaised = Color(0xFF172438)
+private val DeepNavy = Color(0xFF0F172A)
+private val Panel = Color(0xFF141F31)
+private val PanelRaised = Color(0xFF1A2940)
 private val Silver = Color(0xFFC1D3DB)
 private val Muted = Color(0xFF8796A8)
 private val White = Color(0xFFF8F9FF)
-private val Line = Color(0xFF26364B)
+private val Line = Color(0xFF29394E)
+private val Success = Color(0xFF9BC7B1)
 
 private val AstravaColors = darkColorScheme(
     primary = Silver,
@@ -86,7 +95,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = AstravaColors) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Midnight) {
+                Surface(Modifier.fillMaxSize(), color = Midnight) {
                     AstravaShell(
                         coreStatus = coreStatus,
                         projectCount = projectCount,
@@ -105,16 +114,17 @@ class MainActivity : ComponentActivity() {
                 val response = runtime.initialize()
                 val data = response.optJSONObject("data")
                 val version = data?.optString("core_version")?.takeIf { !it.isNullOrBlank() }
-                coreStatus = if (version != null) "System Core ready · v$version" else "System Core ready"
+                coreStatus = if (version != null) "Ready · Core v$version" else "System Core ready"
+
                 try {
-                    val projects = runtime.dispatch("project.list")
+                    val projects = runtime.dispatch("project.list", JSONObject())
                         .optJSONObject("data")?.optJSONArray("projects")
                     projectCount = projects?.length() ?: 0
                 } catch (_: Exception) {
                     projectCount = null
                 }
                 try {
-                    val resources = runtime.dispatch("resource.list")
+                    val resources = runtime.dispatch("resource.list", JSONObject())
                         .optJSONObject("data")?.optJSONArray("resources")
                     resourceCount = resources?.length() ?: 0
                 } catch (_: Exception) {
@@ -122,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (error: Exception) {
                 coreStatus = "System Core unavailable · ${error.message ?: "initialization failed"}"
-            } catch (error: LinkageError) {
+            } catch (_: LinkageError) {
                 coreStatus = "Native Core unavailable"
             }
         }
@@ -134,11 +144,11 @@ class MainActivity : ComponentActivity() {
             try {
                 when (val result = (application as AstravaApplication).runtime.launchMinecraft()) {
                     MinecraftLaunchManager.LaunchResult.Launched ->
-                        launchStatus = "Android accepted the Minecraft launch request."
+                        launchStatus = "Android accepted the launch request."
                     MinecraftLaunchManager.LaunchResult.NotInstalled ->
                         launchStatus = "Minecraft Bedrock is not installed."
                     MinecraftLaunchManager.LaunchResult.NoLaunchActivity ->
-                        launchStatus = "Minecraft is installed but has no launch activity."
+                        launchStatus = "Minecraft has no launch activity."
                     is MinecraftLaunchManager.LaunchResult.Failed ->
                         launchStatus = "Launch failed: ${result.reason}"
                 }
@@ -149,7 +159,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 private fun AstravaShell(
     coreStatus: String,
     projectCount: Int?,
@@ -160,91 +170,36 @@ private fun AstravaShell(
 ) {
     var selected by remember { mutableStateOf(AstravaSection.HOME) }
     Row(
-        modifier = Modifier.fillMaxSize().background(Midnight).padding(12.dp),
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(Midnight, DeepNavy, Color(0xFF101B2C)))
+        ).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.width(188.dp).fillMaxHeight()
-                .background(Panel, RoundedCornerShape(18.dp))
-                .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.width(34.dp).height(34.dp)
-                        .background(PanelRaised, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("A", color = Silver, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(9.dp))
-                Column {
-                    Text("ASTRAVA", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("LAUNCHER", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text("WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
-            AstravaSection.values().forEach { section ->
-                val enabled = section != AstravaSection.SOCIAL
-                val active = selected == section
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(34.dp)
-                        .background(if (active) PanelRaised else Color.Transparent, RoundedCornerShape(9.dp))
-                        .clickable(enabled = enabled) { selected = section }
-                        .padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(section.symbol, color = if (active) Silver else Muted, fontSize = 15.sp)
-                    Spacer(Modifier.width(9.dp))
-                    Text(section.title, color = if (active) White else if (enabled) Silver else Muted,
-                        fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                    if (!enabled) {
-                        Spacer(Modifier.weight(1f))
-                        Text("SOON", color = Muted, fontSize = 7.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-            Text("ASTRAVA · v0.1.0", color = Muted, fontSize = 9.sp,
-                modifier = Modifier.padding(top = 8.dp, start = 4.dp))
-        }
+        Sidebar(selected = selected, onSelect = { selected = it })
 
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.weight(1f).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-                    .background(Panel, RoundedCornerShape(14.dp))
-                    .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(selected.title, color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("ANDROID LAUNCHER", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
-            }
+            TopBar(selected.title, coreStatus)
             when (selected) {
                 AstravaSection.HOME -> HomeDashboard(
-                    coreStatus, projectCount, minecraftInstalled, launchStatus, resourceCount, onLaunch
+                    coreStatus, projectCount, minecraftInstalled, launchStatus, resourceCount, onLaunch,
+                    onNavigate = { selected = it }
                 )
                 AstravaSection.LAUNCHER -> PlaceholderScreen(
-                    "Project workspace",
-                    "Create and manage ASTRAVA projects.",
+                    "Project workspace", "Create and manage your ASTRAVA projects.",
                     projectCount?.let { "$it projects in your library" } ?: "Project data unavailable"
                 )
                 AstravaSection.RESOURCES -> PlaceholderScreen(
-                    "Resource library",
-                    "Manage resource packs imported into ASTRAVA.",
+                    "Resource library", "Manage resource packs imported into ASTRAVA.",
                     resourceCount?.let { "$it resources registered" } ?: "Resource data unavailable"
                 )
                 AstravaSection.MODS -> PlaceholderScreen("Mod Manager", "Mod management is not implemented yet.", "Planned")
                 AstravaSection.PERFORMANCE -> PlaceholderScreen("Performance Center", "Device tuning and performance monitoring are not available yet.", "Planned")
                 AstravaSection.OVERLAY -> PlaceholderScreen("In-game Overlay", "Overlay controls are not implemented yet.", "Planned")
-                AstravaSection.MCP -> PlaceholderScreen("MCP Connectors", "Connect external MCP services when connector support is available.", "No connectors configured")
-                AstravaSection.SETTINGS -> PlaceholderScreen("Settings", "Application preferences will appear here.", "Settings panel foundation")
+                AstravaSection.MCP -> PlaceholderScreen("MCP Connectors", "Connector management will appear here when integration support is ready.", "No connectors configured")
+                AstravaSection.SETTINGS -> PlaceholderScreen("Settings", "Application preferences will appear here.", "Settings foundation")
                 AstravaSection.ABOUT -> PlaceholderScreen("About ASTRAVA", "An Android-first Minecraft Bedrock launcher.", "Version 0.1.0")
                 AstravaSection.SOCIAL -> Unit
             }
@@ -252,116 +207,252 @@ private fun AstravaShell(
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
+private fun Sidebar(selected: AstravaSection, onSelect: (AstravaSection) -> Unit) {
+    Column(
+        Modifier.width(188.dp).fillMaxHeight()
+            .clip(RoundedCornerShape(17.dp))
+            .background(Panel.copy(alpha = 0.98f))
+            .border(1.dp, Line, RoundedCornerShape(17.dp))
+            .padding(horizontal = 11.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 3.dp)) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF34465C), Color(0xFF172438)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("A", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("ASTRAVA", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text("LAUNCHER", color = Muted, fontSize = 8.sp, letterSpacing = 2.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("WORKSPACE", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = 8.dp, bottom = 3.dp))
+        AstravaSection.values().forEach { section ->
+            val enabled = section != AstravaSection.SOCIAL
+            val active = selected == section
+            Row(
+                Modifier.fillMaxWidth().height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (active) PanelRaised else Color.Transparent)
+                    .clickable(enabled = enabled) { onSelect(section) }
+                    .padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(section.symbol, color = if (active) White else Muted, fontSize = 15.sp)
+                Spacer(Modifier.width(9.dp))
+                Text(section.title, color = if (active) White else if (enabled) Silver else Muted,
+                    fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                if (!enabled) {
+                    Spacer(Modifier.weight(1f))
+                    Text("SOON", color = Muted, fontSize = 7.sp)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 9.dp, start = 3.dp, end = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(PanelRaised), contentAlignment = Alignment.Center) {
+                Text("A", color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text("Local profile", color = White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                Text("ASTRAVA · v0.1.0", color = Muted, fontSize = 8.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(title: String, coreStatus: String) {
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(13.dp))
+            .background(Panel).border(1.dp, Line, RoundedCornerShape(13.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("ASTRAVA BEDROCK WORKSPACE", color = Muted, fontSize = 7.sp, letterSpacing = 1.25.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (coreStatus.startsWith("Ready") || coreStatus.startsWith("System Core ready")) Success else Muted))
+        Spacer(Modifier.width(7.dp))
+        Text(coreStatus, color = Silver, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+@Composable
 private fun HomeDashboard(
     coreStatus: String,
     projectCount: Int?,
     minecraftInstalled: Boolean,
     launchStatus: String,
     resourceCount: Int?,
-    onLaunch: () -> Unit
+    onLaunch: () -> Unit,
+    onNavigate: (AstravaSection) -> Unit
 ) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.weight(1.1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.weight(0.78f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Column(
-                modifier = Modifier.weight(1.8f).fillMaxHeight()
-                    .background(Panel, RoundedCornerShape(18.dp))
-                    .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(20.dp),
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(15.dp))
+                    .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp)).padding(horizontal = 17.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("MINECRAFT BEDROCK", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                    Text("Your world.\nYour workspace.", color = White, fontSize = 27.sp,
-                        lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (minecraftInstalled) "Minecraft Bedrock detected on this device."
-                        else "Minecraft Bedrock was not detected.", color = Silver, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(12.dp)).background(PanelRaised), contentAlignment = Alignment.Center) {
+                        Text("A", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("ASTRAVA BEDROCK CLIENT", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Minecraft Bedrock · Android launcher", color = Muted, fontSize = 9.sp)
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (minecraftInstalled) "Installed on this device" else "Minecraft not detected",
+                        color = if (minecraftInstalled) Success else Muted, fontSize = 9.sp)
+                    Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onLaunch,
                         colors = ButtonDefaults.buttonColors(containerColor = Silver, contentColor = Midnight),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 17.dp, vertical = 8.dp)
                     ) {
-                        Text("Launch Minecraft", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("▶  LAUNCH MINECRAFT", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(launchStatus, color = Muted, fontSize = 10.sp)
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusCard("SYSTEM CORE", coreStatus, Modifier.weight(1f))
-                StatusCard("MINECRAFT", if (minecraftInstalled) "Installed" else "Not installed", Modifier.weight(1f))
-                StatusCard("RESOURCE LIBRARY", resourceCount?.let { "$it registered packs" } ?: "Unavailable", Modifier.weight(1f))
-            }
-        }
-        Row(Modifier.weight(0.85f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().background(Panel, RoundedCornerShape(18.dp))
-                    .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp)
-            ) {
-                Text("QUICK ACCESS", color = Muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickTile("Launcher", "Projects", Modifier.weight(1f))
-                    QuickTile("Resources", "Pack library", Modifier.weight(1f))
-                    QuickTile("Settings", "Preferences", Modifier.weight(1f))
-                }
-            }
-            Column(
-                Modifier.weight(1f).fillMaxHeight().background(Panel, RoundedCornerShape(18.dp))
-                    .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp)
-            ) {
-                Text("RECENT PROJECTS", color = Muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                Spacer(Modifier.height(12.dp))
-                if (projectCount == null) {
-                    Text("Project information is currently unavailable.", color = Silver, fontSize = 12.sp)
-                } else if (projectCount == 0) {
-                    Text("No projects yet", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Your ASTRAVA projects will appear here when created.", color = Muted, fontSize = 11.sp)
-                } else {
-                    Text("$projectCount projects in your library", color = White, fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold)
-                    Text("Open Launcher to manage your projects.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
+
+        ScenicBanner(Modifier.weight(1.15f).fillMaxWidth())
+
+        Row(
+            Modifier.weight(1.02f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DashboardCard("MINECRAFT STATUS", Modifier.weight(1f)) {
+                DataLine("Game package", if (minecraftInstalled) "Detected" else "Not found")
+                DataLine("Launch state", launchStatus, compact = true)
+                DataLine("Game version", "Not available")
+                DataLine("Active packs", "Not reported")
+            }
+            DashboardCard("QUICK ACTIONS", Modifier.weight(1.08f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ActionTile("Launcher", "Projects", Modifier.weight(1f)) { onNavigate(AstravaSection.LAUNCHER) }
+                    ActionTile("Resources", "Pack library", Modifier.weight(1f)) { onNavigate(AstravaSection.RESOURCES) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ActionTile("Performance", "Device tools", Modifier.weight(1f)) { onNavigate(AstravaSection.PERFORMANCE) }
+                    ActionTile("Settings", "Preferences", Modifier.weight(1f)) { onNavigate(AstravaSection.SETTINGS) }
+                }
+            }
+            DashboardCard("SYSTEM INFORMATION", Modifier.weight(1f)) {
+                DataLine("Device", Build.MODEL.ifBlank { "Android device" })
+                DataLine("Android", Build.VERSION.RELEASE ?: "Unknown")
+                DataLine("System Core", coreStatus, compact = true)
+                DataLine("Projects", projectCount?.toString() ?: "Unavailable")
+                DataLine("Resources", resourceCount?.toString() ?: "Unavailable")
+            }
+            DashboardCard("WIDGET CUSTOMIZATION", Modifier.weight(0.92f)) {
+                Text("Dashboard panels", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Status, actions and device information are shown in this workspace.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                Spacer(Modifier.height(5.dp))
+                Text("CUSTOM LAYOUTS · PLANNED", color = Silver, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            }
+        }
     }
 }
 
-@androidx.compose.runtime.Composable
-private fun StatusCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp))
-            .border(1.dp, Line, RoundedCornerShape(16.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.Center
+@Composable
+private fun ScenicBanner(modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(15.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF263D50), Color(0xFF172D3B), Color(0xFF101C2B))))
+            .border(1.dp, Line, RoundedCornerShape(15.dp))
     ) {
-        Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
-        Spacer(Modifier.height(6.dp))
-        Text(value, color = White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0x553C594D), Color(0xAA101D24)))
+            ))
+            Box(Modifier.weight(1f).fillMaxHeight().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0x44465B50), Color(0xAA101D24)))
+            ))
+            Box(Modifier.weight(1f).fillMaxHeight().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0x55465D51), Color(0xAA101D24)))
+            ))
+        }
+        Column(
+            Modifier.align(Alignment.Center).padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text("ASTRAVA CLIENT", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("ENHANCED  ·  PERFORMANCE-FOCUSED WORKSPACE", color = Silver, fontSize = 8.sp, letterSpacing = 1.2.sp)
+        }
+        Text("LANDSCAPE BEDROCK EXPERIENCE", color = Silver.copy(alpha = 0.75f), fontSize = 7.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp), letterSpacing = 1.sp)
     }
 }
 
-@androidx.compose.runtime.Composable
-private fun QuickTile(title: String, subtitle: String, modifier: Modifier = Modifier) {
+@Composable
+private fun DashboardCard(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.background(PanelRaised, RoundedCornerShape(11.dp)).padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        modifier.fillMaxHeight().clip(RoundedCornerShape(13.dp))
+            .background(Panel).border(1.dp, Line, RoundedCornerShape(13.dp))
+            .padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = Muted, fontSize = 9.sp)
+        Text(title, color = Silver, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
+        content()
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
+private fun DataLine(label: String, value: String, compact: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(label, color = Muted, fontSize = if (compact) 7.sp else 8.sp)
+        Text(value, color = White, fontSize = if (compact) 8.sp else 9.sp,
+            fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 11.sp)
+    }
+}
+
+@Composable
+private fun ActionTile(title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp)).background(PanelRaised)
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(title, color = White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = Muted, fontSize = 7.sp)
+    }
+}
+
+@Composable
 private fun PlaceholderScreen(title: String, description: String, status: String) {
     Column(
-        Modifier.fillMaxSize().background(Panel, RoundedCornerShape(18.dp))
-            .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(24.dp),
+        Modifier.fillMaxSize().clip(RoundedCornerShape(15.dp))
+            .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp)).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(title, color = White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(description, color = Silver, fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
-        Text(status.uppercase(), color = Muted, fontSize = 10.sp, letterSpacing = 1.3.sp)
+        Text(status.uppercase(), color = Muted, fontSize = 9.sp, letterSpacing = 1.3.sp)
     }
 }

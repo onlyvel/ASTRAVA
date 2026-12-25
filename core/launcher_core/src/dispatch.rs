@@ -310,7 +310,7 @@ mod tests {
     fn system_status_reports_live_storage_connection() {
         let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
         let response = super::dispatch_json_with_storage(
-            r#"{\"request_id\":\"status-1\",\"api_major\":1,\"action\":\"system.status\",\"payload\":{}}"#,
+            r#"{"request_id":"status-1","api_major":1,"action":"system.status","payload":{}}"#,
             &mut store,
         );
         let parsed: Value = serde_json::from_str(&response).unwrap();

@@ -33,3 +33,17 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Rust build output
+/target/
+**/target/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+secrets/
+
+# Test and coverage output
+coverage/
+*.profraw

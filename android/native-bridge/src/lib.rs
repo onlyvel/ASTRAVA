@@ -93,6 +93,7 @@ pub extern "system" fn Java_dev_astrava_bridge_NativeBridge_nativeDispatch(
                 action == "system.status"
                     || action.starts_with("profile.")
                     || action.starts_with("resource.")
+                    || action.starts_with("project.")
             })
             .unwrap_or(false);
 

@@ -9,6 +9,17 @@
 - Activities should use the shared runtime instead of constructing their own `SystemApiClient`.
 - The runtime does not own presentation state; a separately developed UI can call its typed entry points.
 
+## Resource import pipeline
+
+- The UI must launch Android's document picker; the runtime never scans shared storage.
+- The first supported archive type is `.mcpack` only. `.mcaddon` and `.mcworld` are intentionally rejected until their multi-pack/world formats have dedicated handlers.
+- `AstravaRuntime.importResource(uri)` accepts a content URI returned by the user's explicit document-picker selection.
+- The selected content URI is streamed into ASTRAVA-private storage with a 512 MiB cap.
+- The archive is not extracted. Only a root-level `manifest.json` is read, with a 256 KiB cap, and the Rust resource manager performs canonical manifest validation.
+- The registered archive remains in ASTRAVA's private `files/resources/imports` directory. An app-private index maps the Rust resource ID to its archive filename.
+- Failed registration removes the temporary archive. Failed archive-index persistence attempts to remove the catalog record as well.
+- Importing a pack into ASTRAVA does not install it into, or modify, the separate Minecraft application.
+
 ## Minecraft launch adapter
 
 `MinecraftLaunchManager` is the Android platform adapter for opening the official

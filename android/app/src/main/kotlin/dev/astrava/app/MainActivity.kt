@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +89,8 @@ class MainActivity : ComponentActivity() {
     private var minecraftInstalled by mutableStateOf(false)
     private var launchStatus by mutableStateOf("Minecraft status is being checked.")
     private var resourceCount by mutableStateOf<Int?>(null)
+    private var resourceItems by mutableStateOf<List<JSONObject>>(emptyList())
+    private var resourceImportStatus by mutableStateOf("Select a .mcpack file to import.")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +99,19 @@ class MainActivity : ComponentActivity() {
         minecraftInstalled = (application as AstravaApplication).runtime.isMinecraftInstalled()
 
         setContent {
+            val runtime = (application as AstravaApplication).runtime
+            val resourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    resourceImportStatus = "Importing selected pack…"
+                    try {
+                        runtime.importResource(uri)
+                        refreshResourceLibrary()
+                        resourceImportStatus = "Resource imported successfully."
+                    } catch (error: Exception) {
+                        resourceImportStatus = error.message ?: "Resource import failed."
+                    }
+                }
+            }
             MaterialTheme(colorScheme = AstravaColors) {
                 Surface(Modifier.fillMaxSize(), color = Midnight) {
                     AstravaShell(
@@ -103,6 +120,10 @@ class MainActivity : ComponentActivity() {
                         minecraftInstalled = minecraftInstalled,
                         launchStatus = launchStatus,
                         resourceCount = resourceCount,
+                        resourceItems = resourceItems,
+                        resourceImportStatus = resourceImportStatus,
+                        onImportResource = { resourcePicker.launch(arrayOf("*/*")) },
+                        onRefreshResources = { lifecycleScope.launch { refreshResourceLibrary() } },
                         onLaunch = { launchMinecraft() }
                     )
                 }
@@ -124,18 +145,26 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) {
                     projectCount = null
                 }
-                try {
-                    val resources = runtime.dispatch("resource.list", JSONObject())
-                        .optJSONObject("data")?.optJSONArray("resources")
-                    resourceCount = resources?.length() ?: 0
-                } catch (_: Exception) {
-                    resourceCount = null
-                }
+                refreshResourceLibrary()
             } catch (error: Exception) {
                 coreStatus = "System Core unavailable · ${error.message ?: "initialization failed"}"
             } catch (_: LinkageError) {
                 coreStatus = "Native Core unavailable"
             }
+        }
+    }
+
+    private suspend fun refreshResourceLibrary() {
+        try {
+            val response = (application as AstravaApplication).runtime.dispatch("resource.list", JSONObject())
+            val array = response.optJSONObject("data")?.optJSONArray("resources")
+            val items = ArrayList<JSONObject>()
+            if (array != null) for (index in 0 until array.length()) array.optJSONObject(index)?.let { items.add(JSONObject(it.toString())) }
+            resourceItems = items
+            resourceCount = items.size
+        } catch (_: Exception) {
+            resourceItems = emptyList()
+            resourceCount = null
         }
     }
 
@@ -167,6 +196,10 @@ private fun AstravaShell(
     minecraftInstalled: Boolean,
     launchStatus: String,
     resourceCount: Int?,
+    resourceItems: List<JSONObject>,
+    resourceImportStatus: String,
+    onImportResource: () -> Unit,
+    onRefreshResources: () -> Unit,
     onLaunch: () -> Unit
 ) {
     var selected by remember { mutableStateOf(AstravaSection.HOME) }
@@ -192,9 +225,11 @@ private fun AstravaShell(
                     "Project workspace", "Create and manage your ASTRAVA projects.",
                     projectCount?.let { "$it projects in your library" } ?: "Project data unavailable"
                 )
-                AstravaSection.RESOURCES -> PlaceholderScreen(
-                    "Resource library", "Manage resource packs imported into ASTRAVA.",
-                    resourceCount?.let { "$it resources registered" } ?: "Resource data unavailable"
+                AstravaSection.RESOURCES -> ResourceManagerScreen(
+                    resources = resourceItems,
+                    importStatus = resourceImportStatus,
+                    onImport = onImportResource,
+                    onRefresh = onRefreshResources
                 )
                 AstravaSection.MODS -> PlaceholderScreen("Mod Manager", "Mod management is not implemented yet.", "Planned")
                 AstravaSection.PERFORMANCE -> PlaceholderScreen("Performance Center", "Device tuning and performance monitoring are not available yet.", "Planned")

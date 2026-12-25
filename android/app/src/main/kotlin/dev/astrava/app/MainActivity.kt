@@ -288,9 +288,9 @@ private fun HomeDashboard(
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusCard("SYSTEM CORE", coreStatus)
-                StatusCard("MINECRAFT", if (minecraftInstalled) "Installed" else "Not installed")
-                StatusCard("RESOURCE LIBRARY", resourceCount?.let { "$it registered packs" } ?: "Unavailable")
+                StatusCard("SYSTEM CORE", coreStatus, Modifier.weight(1f))
+                StatusCard("MINECRAFT", if (minecraftInstalled) "Installed" else "Not installed", Modifier.weight(1f))
+                StatusCard("RESOURCE LIBRARY", resourceCount?.let { "$it registered packs" } ?: "Unavailable", Modifier.weight(1f))
             }
         }
         Row(Modifier.weight(0.85f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -301,9 +301,9 @@ private fun HomeDashboard(
                 Text("QUICK ACCESS", color = Muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickTile("Launcher", "Projects")
-                    QuickTile("Resources", "Pack library")
-                    QuickTile("Settings", "Preferences")
+                    QuickTile("Launcher", "Projects", Modifier.weight(1f))
+                    QuickTile("Resources", "Pack library", Modifier.weight(1f))
+                    QuickTile("Settings", "Preferences", Modifier.weight(1f))
                 }
             }
             Column(

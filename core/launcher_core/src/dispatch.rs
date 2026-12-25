@@ -300,7 +300,8 @@ mod tests {
             r#"{"request_id":"r-validate","api_major":1,"action":"resource.validate","payload":{"manifest_json":"{\"format_version\":2,\"header\":{\"name\":\"Pack\",\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"version\":[1,0,0]},\"modules\":[{\"type\":\"resources\",\"uuid\":\"22222222-2222-4222-8222-222222222222\",\"version\":[1,0,0]}]}"}}"#,
             &mut store,
         );
-        assert!(response.contains("\\"valid\\":true"));
+        let parsed: Value = serde_json::from_str(&response).unwrap();
+        assert_eq!(parsed["data"]["validation"]["valid"], true);
     }
 
     #[test]
@@ -308,7 +309,8 @@ mod tests {
         let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
         let request = r#"{"request_id":"r-import","api_major":1,"action":"resource.import","payload":{"source_uri":"content://provider/document/pack","manifest_json":"{\"format_version\":2,\"header\":{\"name\":\"Pack\",\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"version\":[1,0,0]},\"modules\":[{\"type\":\"resources\",\"uuid\":\"22222222-2222-4222-8222-222222222222\",\"version\":[1,0,0]}]}"}}"#;
         let imported = super::dispatch_json_with_storage(request, &mut store);
-        assert!(imported.contains("\\"status\\":\\"ok\\""));
+        let parsed: Value = serde_json::from_str(&imported).unwrap();
+        assert_eq!(parsed["status"], "ok");
         assert!(imported.contains("Pack"));
 
         let listed = super::dispatch_json_with_storage(

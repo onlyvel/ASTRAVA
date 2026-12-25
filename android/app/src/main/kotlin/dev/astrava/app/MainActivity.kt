@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -218,13 +220,11 @@ private fun Sidebar(selected: AstravaSection, onSelect: (AstravaSection) -> Unit
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 3.dp)) {
-            Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF34465C), Color(0xFF172438)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("A", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_astrava_launcher),
+                contentDescription = "ASTRAVA",
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+            )
             Spacer(Modifier.width(9.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("ASTRAVA", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
@@ -261,9 +261,11 @@ private fun Sidebar(selected: AstravaSection, onSelect: (AstravaSection) -> Unit
             Modifier.fillMaxWidth().padding(top = 9.dp, start = 3.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(PanelRaised), contentAlignment = Alignment.Center) {
-                Text("A", color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_astrava_launcher),
+                contentDescription = "ASTRAVA profile",
+                modifier = Modifier.size(30.dp).clip(CircleShape)
+            )
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Local profile", color = White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
@@ -313,9 +315,11 @@ private fun HomeDashboard(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(12.dp)).background(PanelRaised), contentAlignment = Alignment.Center) {
-                        Text("A", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_astrava_launcher),
+                        contentDescription = "ASTRAVA emblem",
+                        modifier = Modifier.size(43.dp).clip(RoundedCornerShape(9.dp))
+                    )
                     Spacer(Modifier.width(11.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("ASTRAVA BEDROCK CLIENT", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)

@@ -169,11 +169,7 @@ fn read_active(store: &SqliteStore) -> Result<Option<ActiveSessionRecord>, Proje
 }
 
 fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, ProjectError> {
-    serde_json::to_vec(value).map_err(|error| {
-        ProjectError::Storage(StorageError::Database(
-            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-        ))
-    })
+    serde_json::to_vec(value).map_err(|error| ProjectError::Storage(StorageError::Serialization(error)))
 }
 
 fn record_key(id: &str) -> String { format!("{RECORD_PREFIX}{id}") }

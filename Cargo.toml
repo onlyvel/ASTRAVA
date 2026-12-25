@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+  "core/launcher_core",
+  "core/module_system",
+  "core/resource_manager",
+  "core/storage_core",
+  "core/security_core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+repository = "https://github.com/onlyvel/ASTRAVA"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }

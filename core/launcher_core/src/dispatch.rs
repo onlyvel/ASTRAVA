@@ -18,7 +18,7 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         Err(_) => return dispatch_json(input),
     };
     let action = request.get("action").and_then(Value::as_str).unwrap_or("");
-    if !action.starts_with("profile.") {
+    if !action.starts_with("profile.") && !action.starts_with("resource.") {
         return dispatch_json(input);
     }
 
@@ -39,9 +39,45 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
     let mut profiles = astrava_profile_system::ProfileManager::new(store);
+    let mut resources = astrava_resource_manager::ResourceManager::new(store);
 
     let result: Result<Value, (String, String)> = (|| {
         match action {
+            "resource.list" => {
+                let items = resources.list().map_err(resource_error)?;
+                Ok(json!({ "resources": items }))
+            }
+            "resource.validate" => {
+                let manifest = payload.get("manifest_json").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "manifest_json is required.".into()))?;
+                let validation = astrava_resource_manager::validate_manifest(manifest);
+                Ok(json!({ "validation": validation }))
+            }
+            "resource.import" => {
+                let manifest = payload.get("manifest_json").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "manifest_json is required.".into()))?;
+                let source_uri = payload.get("source_uri").and_then(Value::as_str);
+                let item = resources.import_manifest(manifest, source_uri, now).map_err(resource_error)?;
+                Ok(json!({ "resource": item }))
+            }
+            "resource.enable" | "resource.disable" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
+                let item = resources.set_enabled(id, action == "resource.enable").map_err(resource_error)?;
+                Ok(json!({ "resource": item }))
+            }
+            "resource.remove" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
+                resources.remove(id).map_err(resource_error)?;
+                Ok(json!({ "deleted": true, "id": id }))
+            }
+            "resource.dependencies" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
+                let issues = resources.check_dependencies(id).map_err(resource_error)?;
+                Ok(json!({ "issues": issues }))
+            }
             "profile.list" => {
                 let items = profiles.list().map_err(profile_error)?;
                 Ok(json!({ "profiles": items }))
@@ -85,6 +121,22 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
             "request_id": request_id, "api_major": API_MAJOR, "status": "ok", "data": data
         })).unwrap_or_else(|_| error_response(request_id, "INTERNAL_ERROR", "Unable to encode response.", true)),
         Err((code, message)) => error_response(request_id, &code, &message, false),
+    }
+}
+
+fn resource_error(error: astrava_resource_manager::ResourceError) -> (String, String) {
+    use astrava_resource_manager::ResourceError;
+    match error {
+        ResourceError::ManifestTooLarge => ("MANIFEST_TOO_LARGE".into(), "Manifest exceeds 256 KiB.".into()),
+        ResourceError::InvalidJson => ("INVALID_MANIFEST_JSON".into(), "Manifest is not valid JSON.".into()),
+        ResourceError::InvalidManifest => ("INVALID_MANIFEST".into(), "Manifest structure is invalid.".into()),
+        ResourceError::ManifestRejected => ("MANIFEST_REJECTED".into(), "Manifest contains validation errors.".into()),
+        ResourceError::InvalidSourceUri => ("INVALID_SOURCE_URI".into(), "Only Android content URIs are accepted.".into()),
+        ResourceError::NotFound => ("RESOURCE_NOT_FOUND".into(), "Resource does not exist.".into()),
+        ResourceError::LimitReached => ("RESOURCE_LIMIT_REACHED".into(), "Resource catalog limit reached.".into()),
+        ResourceError::DuplicateResource => ("DUPLICATE_RESOURCE".into(), "A pack with this header UUID is already registered.".into()),
+        ResourceError::InvalidId => ("INVALID_RESOURCE_ID".into(), "Resource ID is invalid.".into()),
+        ResourceError::Storage(_) => ("STORAGE_ERROR".into(), "Local resource storage operation failed.".into()),
     }
 }
 

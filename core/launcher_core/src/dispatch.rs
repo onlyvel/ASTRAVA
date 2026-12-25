@@ -10,6 +10,86 @@ const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REQUEST_ID_BYTES: usize = 128;
 const MAX_ACTION_BYTES: usize = 96;
 
+/// Dispatches profile actions using the application's already-open local database.
+/// Non-profile actions continue through the stateless dispatcher.
+pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core::SqliteStore) -> String {
+    let request: Value = match serde_json::from_str(input) {
+        Ok(value) => value,
+        Err(_) => return dispatch_json(input),
+    };
+    let action = request.get("action").and_then(Value::as_str).unwrap_or("");
+    if !action.starts_with("profile.") {
+        return dispatch_json(input);
+    }
+
+    let request_id = request.get("request_id").and_then(Value::as_str).unwrap_or("unknown");
+    let payload = request.get("payload").cloned().unwrap_or(Value::Null);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let mut profiles = astrava_profile_system::ProfileManager::new(store);
+
+    let result: Result<Value, (String, String)> = (|| {
+        match action {
+            "profile.list" => {
+                let items = profiles.list().map_err(profile_error)?;
+                Ok(json!({ "profiles": items }))
+            }
+            "profile.create" => {
+                let name = payload.get("name").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile name is required.".into()))?;
+                let description = payload.get("description").and_then(Value::as_str).unwrap_or("");
+                let settings = payload.get("settings").cloned().unwrap_or_else(|| json!({}));
+                let item = profiles.create(name, description, settings, now).map_err(profile_error)?;
+                Ok(json!({ "profile": item }))
+            }
+            "profile.get" => {
+                let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
+                let item = profiles.get(id).map_err(profile_error)?;
+                Ok(json!({ "profile": item }))
+            }
+            "profile.rename" => {
+                let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
+                let name = payload.get("name").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "New profile name is required.".into()))?;
+                let item = profiles.rename(id, name, now).map_err(profile_error)?;
+                Ok(json!({ "profile": item }))
+            }
+            "profile.update_settings" => {
+                let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
+                let settings = payload.get("settings").cloned().ok_or_else(|| ("INVALID_PAYLOAD".into(), "Settings are required.".into()))?;
+                let item = profiles.update_settings(id, settings, now).map_err(profile_error)?;
+                Ok(json!({ "profile": item }))
+            }
+            "profile.delete" => {
+                let id = payload.get("id").and_then(Value::as_str).ok_or_else(|| ("INVALID_PAYLOAD".into(), "Profile ID is required.".into()))?;
+                profiles.delete(id).map_err(profile_error)?;
+                Ok(json!({ "deleted": true, "id": id }))
+            }
+            "profile.switch" => Err(("NOT_IMPLEMENTED".into(), "Profile switching requires platform settings adapters and is not available yet.".into())),
+            _ => Err(("NOT_IMPLEMENTED".into(), "This profile action is not implemented.".into())),
+        }
+    })();
+
+    match result {
+        Ok(data) => serde_json::to_string(&json!({
+            "request_id": request_id, "api_major": API_MAJOR, "status": "ok", "data": data
+        })).unwrap_or_else(|_| error_response(request_id, "INTERNAL_ERROR", "Unable to encode response.", true)),
+        Err((code, message)) => error_response(request_id, &code, &message, false),
+    }
+}
+
+fn profile_error(error: astrava_profile_system::ProfileError) -> (String, String) {
+    use astrava_profile_system::ProfileError;
+    match error {
+        ProfileError::NotFound => ("PROFILE_NOT_FOUND".into(), "Profile does not exist.".into()),
+        ProfileError::InvalidName => ("INVALID_PROFILE_NAME".into(), "Profile name must contain 1–64 characters.".into()),
+        ProfileError::DescriptionTooLong => ("PROFILE_DESCRIPTION_TOO_LONG".into(), "Profile description exceeds 240 characters.".into()),
+        ProfileError::LimitReached => ("PROFILE_LIMIT_REACHED".into(), "Maximum profile count reached.".into()),
+        ProfileError::InvalidData => ("INVALID_PROFILE_DATA".into(), "Profile data or ID is invalid.".into()),
+        ProfileError::Storage(_) => ("STORAGE_ERROR".into(), "Local profile storage operation failed.".into()),
+    }
+}
+
 fn error_response(request_id: &str, code: &str, message: &str, retryable: bool) -> String {
     let safe_request_id = if request_id.is_empty() { "unknown" } else { request_id };
     let value = json!({

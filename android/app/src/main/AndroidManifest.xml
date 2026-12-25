@@ -7,7 +7,9 @@
     <application
         android:name="dev.astrava.app.AstravaApplication"
         android:allowBackup="false"
-        android:label="ASTRAVA"
+        android:label="ASTRAVA Launcher"
+        android:icon="@drawable/ic_astrava_launcher"
+        android:roundIcon="@drawable/ic_astrava_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">

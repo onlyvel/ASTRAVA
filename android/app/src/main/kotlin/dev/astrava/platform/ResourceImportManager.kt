@@ -34,8 +34,8 @@ class ResourceImportManager(
 
             val displayName = queryDisplayName(uri)
             val extension = displayName.substringAfterLast('.', "").lowercase()
-            require(extension == "mcpack" || extension == "mcaddon") {
-                "Only .mcpack and .mcaddon files are supported in this import flow."
+            require(extension == "mcpack") {
+                "This import flow currently supports .mcpack files. .mcaddon and .mcworld need dedicated multi-pack/world import handling."
             }
 
             val importDirectory = File(appContext.filesDir, IMPORT_DIRECTORY)
@@ -62,7 +62,7 @@ class ResourceImportManager(
                 val record = response.optJSONObject("data")?.optJSONObject("resource")
                     ?: error("System Core returned no resource record.")
                 val resourceId = record.optString("id")
-                require(UUID.fromString(resourceId) != null) {
+                check(runCatching { UUID.fromString(resourceId) }.isSuccess) {
                     "System Core returned an invalid resource ID."
                 }
 

@@ -10,6 +10,15 @@ import java.util.UUID
  * UI code should depend on this client, not on JNI or Rust internals.
  */
 class SystemApiClient {
+    suspend fun initialize(databasePath: String): JSONObject = withContext(Dispatchers.IO) {
+        require(databasePath.isNotBlank()) { "Database path is required" }
+        val result = JSONObject(NativeBridge.nativeInitialize(databasePath))
+        require(result.optString("status") == "ok") {
+            result.optJSONObject("error")?.optString("message") ?: "Native storage initialization failed"
+        }
+        result
+    }
+
     suspend fun dispatch(action: String, payload: JSONObject = JSONObject()): JSONObject =
         withContext(Dispatchers.IO) {
             require(action.isNotBlank() && action.length <= 96) {

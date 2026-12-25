@@ -12,6 +12,8 @@ pub enum StorageMode { LocalOnly, OnlineAvailable, Offline }
 pub enum StorageError {
     #[error("SQLite operation failed: {0}")]
     Database(#[from] rusqlite::Error),
+    #[error("JSON serialization failed: {0}")]
+    Serialization(#[from] serde_json::Error),
     #[error("storage key must not be empty")]
     EmptyKey,
     #[error("storage key exceeds 512 bytes")]

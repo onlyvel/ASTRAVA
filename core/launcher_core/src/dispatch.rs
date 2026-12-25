@@ -250,6 +250,7 @@ pub fn dispatch_json(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::dispatch_json;
+    use serde_json::Value;
 
     #[test]
     fn returns_system_info() {

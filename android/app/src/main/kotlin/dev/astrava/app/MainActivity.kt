@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         onOpenProject = { id -> lifecycleScope.launch { openProject(id) } },
                         onCloseProject = { lifecycleScope.launch { closeProject() } },
                         onDeleteProject = { id -> lifecycleScope.launch { deleteProject(id) } },
+                        onRenameProject = { id, name -> lifecycleScope.launch { renameProject(id, name) } },
                         onRefreshProjects = { lifecycleScope.launch { refreshProjectLibrary() } },
                         resourceImportStatus = resourceImportStatus,
                         onImportResource = { resourcePicker.launch(arrayOf("*/*")) },
@@ -229,10 +230,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun renameProject(id: String, name: String) {
+        try {
+            responseData((application as AstravaApplication).runtime.dispatch(
+                "project.rename", JSONObject().put("id", id).put("name", name)
+            ))
+            projectStatus = "Project renamed."
+            refreshProjectLibrary()
+        } catch (error: Exception) {
+            projectStatus = error.message ?: "Unable to rename project."
+        }
+    }
+
     private suspend fun refreshResourceLibrary() {
         try {
             val response = (application as AstravaApplication).runtime.dispatch("resource.list", JSONObject())
-            val array = response.optJSONObject("data")?.optJSONArray("resources")
+            val data = responseData(response)
+            val array = data.optJSONArray("resources")
             val items = ArrayList<JSONObject>()
             if (array != null) for (index in 0 until array.length()) array.optJSONObject(index)?.let { items.add(JSONObject(it.toString())) }
             resourceItems = items
@@ -279,6 +293,7 @@ private fun AstravaShell(
     onOpenProject: (String) -> Unit,
     onCloseProject: () -> Unit,
     onDeleteProject: (String) -> Unit,
+    onRenameProject: (String, String) -> Unit,
     onRefreshProjects: () -> Unit,
     resourceImportStatus: String,
     onImportResource: () -> Unit,
@@ -312,6 +327,7 @@ private fun AstravaShell(
                     onOpen = onOpenProject,
                     onClose = onCloseProject,
                     onDelete = onDeleteProject,
+                    onRename = onRenameProject,
                     onRefresh = onRefreshProjects
                 )
                 AstravaSection.RESOURCES -> ResourceManagerScreen(

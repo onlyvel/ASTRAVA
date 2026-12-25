@@ -22,6 +22,16 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         return dispatch_json(input);
     }
 
+    // Reuse the stateless dispatcher as the canonical envelope validator. Its
+    // NOT_IMPLEMENTED response is expected for profile actions at this stage.
+    let validation = dispatch_json(input);
+    if let Ok(value) = serde_json::from_str::<Value>(&validation) {
+        let code = value.get("error").and_then(|error| error.get("code")).and_then(Value::as_str);
+        if code != Some("NOT_IMPLEMENTED") {
+            return validation;
+        }
+    }
+
     let request_id = request.get("request_id").and_then(Value::as_str).unwrap_or("unknown");
     let payload = request.get("payload").cloned().unwrap_or(Value::Null);
     let now = std::time::SystemTime::now()

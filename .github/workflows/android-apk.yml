@@ -21,6 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
           fetch-depth: 1
 
@@ -58,7 +59,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Assemble debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon -p android :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

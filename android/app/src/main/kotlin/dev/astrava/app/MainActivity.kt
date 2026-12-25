@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
-import dev.astrava.bridge.SystemApiClient
 import kotlinx.coroutines.launch
 
 /**
@@ -23,7 +22,6 @@ import kotlinx.coroutines.launch
  * The dedicated UI implementation is maintained separately and can replace this screen.
  */
 class MainActivity : ComponentActivity() {
-    private val systemApi = SystemApiClient()
     private var status by mutableStateOf("Starting ASTRAVA…")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,21 +44,14 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             status = try {
-                systemApi.initialize(applicationContext)
-                val response = systemApi.dispatch("system.info")
-                if (response.optString("status") == "ok") {
-                    val data = response.optJSONObject("data")
-                    val version = data?.optString("core_version")
-                        ?.takeIf { !it.isNullOrBlank() }
-                    if (version != null) {
-                        "System Core Ready · v$version"
-                    } else {
-                        "System Core Ready"
-                    }
+                val response = (application as AstravaApplication).runtime.initialize()
+                val data = response.optJSONObject("data")
+                val version = data?.optString("core_version")
+                    ?.takeIf { !it.isNullOrBlank() }
+                if (version != null) {
+                    "System Core Ready · v$version"
                 } else {
-                    response.optJSONObject("error")?.optString("message")
-                        ?.takeIf { !it.isNullOrBlank() }
-                        ?: "System Core returned an error"
+                    "System Core Ready"
                 }
             } catch (error: Exception) {
                 "Core initialization failed: ${error.message ?: "unknown error"}"

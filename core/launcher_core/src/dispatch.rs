@@ -297,7 +297,7 @@ mod tests {
     fn resource_manifest_validation_is_available_through_system_api() {
         let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
         let response = super::dispatch_json_with_storage(
-            r#"{"request_id":"r-validate","api_major":1,"action":"resource.validate","payload":{"manifest_json":"{\\"format_version\\":2,\\"header\\":{\\"name\\":\\"Pack\\",\\"uuid\\":\\"11111111-1111-4111-8111-111111111111\\",\\"version\\":[1,0,0]},\\"modules\\":[{\\"type\\":\\"resources\\",\\"uuid\\":\\"22222222-2222-4222-8222-222222222222\\",\\"version\\":[1,0,0]}]}"}}"#,
+            r#"{"request_id":"r-validate","api_major":1,"action":"resource.validate","payload":{"manifest_json":"{\"format_version\":2,\"header\":{\"name\":\"Pack\",\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"version\":[1,0,0]},\"modules\":[{\"type\":\"resources\",\"uuid\":\"22222222-2222-4222-8222-222222222222\",\"version\":[1,0,0]}]}"}}"#,
             &mut store,
         );
         assert!(response.contains("\\"valid\\":true"));
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn resource_import_and_list_use_local_storage() {
         let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
-        let request = r#"{"request_id":"r-import","api_major":1,"action":"resource.import","payload":{"source_uri":"content://provider/document/pack","manifest_json":"{\\"format_version\\":2,\\"header\\":{\\"name\\":\\"Pack\\",\\"uuid\\":\\"11111111-1111-4111-8111-111111111111\\",\\"version\\":[1,0,0]},\\"modules\\":[{\\"type\\":\\"resources\\",\\"uuid\\":\\"22222222-2222-4222-8222-222222222222\\",\\"version\\":[1,0,0]}]}"}}"#;
+        let request = r#"{"request_id":"r-import","api_major":1,"action":"resource.import","payload":{"source_uri":"content://provider/document/pack","manifest_json":"{\"format_version\":2,\"header\":{\"name\":\"Pack\",\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"version\":[1,0,0]},\"modules\":[{\"type\":\"resources\",\"uuid\":\"22222222-2222-4222-8222-222222222222\",\"version\":[1,0,0]}]}"}}"#;
         let imported = super::dispatch_json_with_storage(request, &mut store);
         assert!(imported.contains("\\"status\\":\\"ok\\""));
         assert!(imported.contains("Pack"));

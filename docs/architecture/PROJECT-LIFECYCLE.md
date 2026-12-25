@@ -30,7 +30,8 @@ All requests use the existing versioned System API envelope and an object payloa
 - Only one project session may be active in this app process/database at a time.
 - Opening updates the last-opened timestamp; closing clears the active session marker.
 - An active project cannot be deleted.
-- Project creation and deletion currently use multiple key-value writes. Transactional migration is required before treating these multi-record changes as crash-atomic.
+- Project creation, opening, closing, and deletion update related metadata through a single SQLite transaction.
+- Active-session records persist the exact `opened_at_unix` value independently of project metadata edits. Existing databases containing the earlier string-only active marker remain readable.
 
 ## UI integration
 

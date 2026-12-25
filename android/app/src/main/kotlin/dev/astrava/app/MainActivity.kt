@@ -328,9 +328,9 @@ private fun HomeDashboard(
 }
 
 @androidx.compose.runtime.Composable
-private fun StatusCard(label: String, value: String) {
+private fun StatusCard(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp))
             .border(1.dp, Line, RoundedCornerShape(16.dp)).padding(14.dp),
         verticalArrangement = Arrangement.Center
     ) {
@@ -341,9 +341,9 @@ private fun StatusCard(label: String, value: String) {
 }
 
 @androidx.compose.runtime.Composable
-private fun QuickTile(title: String, subtitle: String) {
+private fun QuickTile(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Column(
-        Modifier.weight(1f).background(PanelRaised, RoundedCornerShape(11.dp)).padding(11.dp),
+        modifier.background(PanelRaised, RoundedCornerShape(11.dp)).padding(11.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

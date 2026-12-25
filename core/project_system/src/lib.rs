@@ -28,6 +28,12 @@ pub struct ProjectSession {
     pub opened_at_unix: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ActiveSessionRecord {
+    project_id: String,
+    opened_at_unix: u64,
+}
+
 #[derive(Debug, Error)]
 pub enum ProjectError {
     #[error(transparent)]
@@ -48,9 +54,7 @@ pub enum ProjectError {
     NoActiveSession,
 }
 
-pub struct ProjectManager<'a> {
-    store: &'a mut SqliteStore,
-}
+pub struct ProjectManager<'a> { store: &'a mut SqliteStore }
 
 impl<'a> ProjectManager<'a> {
     pub fn new(store: &'a mut SqliteStore) -> Self { Self { store } }
@@ -82,8 +86,12 @@ impl<'a> ProjectManager<'a> {
             last_opened_at_unix: None,
         };
         ids.push(project.id.clone());
-        self.store.put_json(&record_key(&project.id), &project)?;
-        self.store.put_json(INDEX_KEY, &ids)?;
+        let record = encode(&project)?;
+        let index = encode(&ids)?;
+        self.store.apply_batch(&[
+            (record_key(&project.id).as_str(), record.as_slice()),
+            (INDEX_KEY, index.as_slice()),
+        ], &[])?;
         Ok(project)
     }
 
@@ -104,56 +112,78 @@ impl<'a> ProjectManager<'a> {
 
     pub fn open(&mut self, id: &str, now: u64) -> Result<ProjectSession, ProjectError> {
         validate_id(id)?;
-        if self.store.get_json::<String>(ACTIVE_KEY)?.is_some() {
-            return Err(ProjectError::SessionAlreadyOpen);
-        }
+        if read_active(self.store)?.is_some() { return Err(ProjectError::SessionAlreadyOpen); }
         let mut project = self.get(id)?;
         project.last_opened_at_unix = Some(now);
         project.updated_at_unix = now;
-        self.store.put_json(&record_key(id), &project)?;
-        self.store.put_json(ACTIVE_KEY, &id.to_owned())?;
+        let active = ActiveSessionRecord { project_id: id.to_owned(), opened_at_unix: now };
+        let record = encode(&project)?;
+        let session = encode(&active)?;
+        self.store.apply_batch(&[
+            (record_key(id).as_str(), record.as_slice()),
+            (ACTIVE_KEY, session.as_slice()),
+        ], &[])?;
         Ok(ProjectSession { project, opened_at_unix: now })
     }
 
     pub fn active(&self) -> Result<Option<ProjectSession>, ProjectError> {
-        let Some(id) = self.store.get_json::<String>(ACTIVE_KEY)? else { return Ok(None); };
-        let project = self.get(&id)?;
-        Ok(Some(ProjectSession {
-            opened_at_unix: project.last_opened_at_unix.unwrap_or(project.updated_at_unix),
-            project,
-        }))
+        let Some(active) = read_active(self.store)? else { return Ok(None); };
+        let project = self.get(&active.project_id)?;
+        Ok(Some(ProjectSession { project, opened_at_unix: active.opened_at_unix }))
     }
 
     pub fn close(&mut self) -> Result<ProjectSession, ProjectError> {
-        let id = self.store.get_json::<String>(ACTIVE_KEY)?.ok_or(ProjectError::NoActiveSession)?;
-        let project = self.get(&id)?;
-        self.store.delete(ACTIVE_KEY)?;
-        Ok(ProjectSession {
-            opened_at_unix: project.last_opened_at_unix.unwrap_or(project.updated_at_unix),
-            project,
-        })
+        let active = read_active(self.store)?.ok_or(ProjectError::NoActiveSession)?;
+        let project = self.get(&active.project_id)?;
+        self.store.apply_batch(&[], &[ACTIVE_KEY])?;
+        Ok(ProjectSession { project, opened_at_unix: active.opened_at_unix })
     }
 
     pub fn delete(&mut self, id: &str) -> Result<(), ProjectError> {
         validate_id(id)?;
-        if self.store.get_json::<String>(ACTIVE_KEY)?.as_deref() == Some(id) {
+        if read_active(self.store)?.as_ref().map(|active| active.project_id.as_str()) == Some(id) {
             return Err(ProjectError::SessionAlreadyOpen);
         }
         let mut ids: Vec<String> = self.store.get_json(INDEX_KEY)?.unwrap_or_default();
         if !ids.iter().any(|stored| stored == id) { return Err(ProjectError::NotFound); }
         ids.retain(|stored| stored != id);
-        self.store.delete(&record_key(id))?;
-        self.store.put_json(INDEX_KEY, &ids)?;
+        let index = encode(&ids)?;
+        self.store.apply_batch(&[(INDEX_KEY, index.as_slice())], &[record_key(id).as_str()])?;
         Ok(())
     }
 }
 
+fn read_active(store: &SqliteStore) -> Result<Option<ActiveSessionRecord>, ProjectError> {
+    let Some(value) = store.get_json::<serde_json::Value>(ACTIVE_KEY)? else { return Ok(None); };
+    if let Some(id) = value.as_str() {
+        validate_id(id)?;
+        let project = store.get_json::<ProjectRecord>(&record_key(id))?.ok_or(ProjectError::NotFound)?;
+        return Ok(Some(ActiveSessionRecord {
+            project_id: id.to_owned(),
+            opened_at_unix: project.last_opened_at_unix.unwrap_or(project.updated_at_unix),
+        }));
+    }
+    let active: ActiveSessionRecord = serde_json::from_value(value).map_err(|_| ProjectError::InvalidData)?;
+    validate_id(&active.project_id)?;
+    Ok(Some(active))
+}
+
+fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, ProjectError> {
+    serde_json::to_vec(value).map_err(|error| {
+        ProjectError::Storage(StorageError::Database(
+            rusqlite::Error::ToSqlConversionFailure(Box::new(error))
+        ))
+    })
+}
+
 fn record_key(id: &str) -> String { format!("{RECORD_PREFIX}{id}") }
+
 fn validate_name(name: &str) -> Result<(), ProjectError> {
     let length = name.trim().chars().count();
     if !(1..=80).contains(&length) { return Err(ProjectError::InvalidName); }
     Ok(())
 }
+
 fn validate_id(id: &str) -> Result<(), ProjectError> {
     Uuid::parse_str(id).map(|_| ()).map_err(|_| ProjectError::InvalidData)
 }
@@ -172,7 +202,9 @@ mod tests {
         assert_eq!(session.project.id, project.id);
         assert!(matches!(manager.open(&project.id, 21), Err(ProjectError::SessionAlreadyOpen)));
         assert_eq!(manager.active().unwrap().unwrap().project.id, project.id);
-        manager.close().unwrap();
+        manager.rename(&project.id, "Renamed", 30).unwrap();
+        assert_eq!(manager.active().unwrap().unwrap().opened_at_unix, 20);
+        assert_eq!(manager.close().unwrap().opened_at_unix, 20);
         assert!(manager.active().unwrap().is_none());
         manager.delete(&project.id).unwrap();
         assert!(manager.list().unwrap().is_empty());
@@ -194,5 +226,15 @@ mod tests {
         let mut manager = ProjectManager::new(&mut db);
         assert!(matches!(manager.create(" ", "", 1), Err(ProjectError::InvalidName)));
         assert!(matches!(manager.create("Valid", &"x".repeat(501), 1), Err(ProjectError::DescriptionTooLong)));
+    }
+
+    #[test]
+    fn reads_legacy_active_project_string() {
+        let mut db = SqliteStore::in_memory().unwrap();
+        let project = ProjectManager::new(&mut db).create("Legacy", "", 10).unwrap();
+        db.put_json(ACTIVE_KEY, &project.id).unwrap();
+        let active = ProjectManager::new(&mut db).active().unwrap().unwrap();
+        assert_eq!(active.project.id, project.id);
+        assert_eq!(active.opened_at_unix, 10);
     }
 }

@@ -21,6 +21,7 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
     if action != "system.status"
         && !action.starts_with("profile.")
         && !action.starts_with("resource.")
+        && !action.starts_with("project.")
     {
         return dispatch_json(input);
     }
@@ -80,6 +81,51 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         .unwrap_or(0);
     let result: Result<Value, (String, String)> = (|| {
         match action {
+            "project.list" => {
+                let items = astrava_project_system::ProjectManager::new(store).list().map_err(project_error)?;
+                Ok(json!({ "projects": items }))
+            }
+            "project.create" => {
+                let name = payload.get("name").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project name is required.".into()))?;
+                let description = payload.get("description").and_then(Value::as_str).unwrap_or("");
+                let project = astrava_project_system::ProjectManager::new(store).create(name, description, now).map_err(project_error)?;
+                Ok(json!({ "project": project }))
+            }
+            "project.get" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                let project = astrava_project_system::ProjectManager::new(store).get(id).map_err(project_error)?;
+                Ok(json!({ "project": project }))
+            }
+            "project.rename" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                let name = payload.get("name").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "New project name is required.".into()))?;
+                let project = astrava_project_system::ProjectManager::new(store).rename(id, name, now).map_err(project_error)?;
+                Ok(json!({ "project": project }))
+            }
+            "project.open" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                let session = astrava_project_system::ProjectManager::new(store).open(id, now).map_err(project_error)?;
+                Ok(json!({ "session": session }))
+            }
+            "project.active" => {
+                let session = astrava_project_system::ProjectManager::new(store).active().map_err(project_error)?;
+                Ok(json!({ "session": session }))
+            }
+            "project.close" => {
+                let session = astrava_project_system::ProjectManager::new(store).close().map_err(project_error)?;
+                Ok(json!({ "session": session }))
+            }
+            "project.delete" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                astrava_project_system::ProjectManager::new(store).delete(id).map_err(project_error)?;
+                Ok(json!({ "deleted": true, "id": id }))
+            }
             "resource.list" => {
                 let items = astrava_resource_manager::ResourceManager::new(store).list().map_err(resource_error)?;
                 Ok(json!({ "resources": items }))
@@ -158,6 +204,20 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
             "request_id": request_id, "api_major": API_MAJOR, "status": "ok", "data": data
         })).unwrap_or_else(|_| error_response(request_id, "INTERNAL_ERROR", "Unable to encode response.", true)),
         Err((code, message)) => error_response(request_id, &code, &message, false),
+    }
+}
+
+fn project_error(error: astrava_project_system::ProjectError) -> (String, String) {
+    use astrava_project_system::ProjectError;
+    match error {
+        ProjectError::Storage(_) => ("STORAGE_ERROR".into(), "Local project storage operation failed.".into()),
+        ProjectError::InvalidName => ("INVALID_PROJECT_NAME".into(), "Project name must contain 1–80 characters.".into()),
+        ProjectError::DescriptionTooLong => ("PROJECT_DESCRIPTION_TOO_LONG".into(), "Project description exceeds 500 characters.".into()),
+        ProjectError::NotFound => ("PROJECT_NOT_FOUND".into(), "Project does not exist.".into()),
+        ProjectError::LimitReached => ("PROJECT_LIMIT_REACHED".into(), "Maximum project count reached.".into()),
+        ProjectError::InvalidData => ("INVALID_PROJECT_DATA".into(), "Project ID or stored data is invalid.".into()),
+        ProjectError::SessionAlreadyOpen => ("PROJECT_SESSION_CONFLICT".into(), "A project session is already open, or the active project cannot be deleted.".into()),
+        ProjectError::NoActiveSession => ("NO_ACTIVE_PROJECT".into(), "No project session is currently open.".into()),
     }
 }
 

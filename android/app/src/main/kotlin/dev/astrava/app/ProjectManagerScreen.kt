@@ -53,10 +53,12 @@ internal fun ProjectManagerScreen(
     onOpen: (String) -> Unit,
     onClose: () -> Unit,
     onDelete: (String) -> Unit,
+    onRename: (String, String) -> Unit,
     onRefresh: () -> Unit
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingRename by remember { mutableStateOf<JSONObject?>(null) }
 
     Column(
         Modifier.fillMaxSize().background(ProjectPanel, RoundedCornerShape(15.dp))
@@ -122,8 +124,11 @@ internal fun ProjectManagerScreen(
                             OutlinedButton(onClick = { onOpen(id) }) { Text("OPEN", fontSize = 8.sp) }
                         }
                         Spacer(Modifier.width(5.dp))
-                        TextButton(onClick = { pendingDelete = JSONObject(project.toString()) }) {
-                            Text("DELETE", color = ProjectMuted, fontSize = 8.sp)
+                        TextButton(onClick = { pendingRename = JSONObject(project.toString()) }) {
+                            Text("RENAME", color = ProjectSilver, fontSize = 8.sp)
+                        }
+                        TextButton(enabled = !active, onClick = { pendingDelete = JSONObject(project.toString()) }) {
+                            Text("DELETE", color = if (active) ProjectMuted.copy(alpha = 0.45f) else ProjectMuted, fontSize = 8.sp)
                         }
                     }
                 }
@@ -151,6 +156,24 @@ internal fun ProjectManagerScreen(
                 }) { Text("CREATE") }
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("CANCEL") } }
+        )
+    }
+
+    pendingRename?.let { project ->
+        var name by remember(project.optString("id")) { mutableStateOf(project.optString("name")) }
+        AlertDialog(
+            onDismissRequest = { pendingRename = null },
+            title = { Text("Rename project") },
+            text = {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Project name") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(enabled = name.trim().isNotEmpty(), onClick = {
+                    onRename(project.optString("id"), name.trim())
+                    pendingRename = null
+                }) { Text("SAVE") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRename = null }) { Text("CANCEL") } }
         )
     }
 

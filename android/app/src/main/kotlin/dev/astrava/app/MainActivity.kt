@@ -49,13 +49,23 @@ class MainActivity : ComponentActivity() {
                 systemApi.initialize(applicationContext)
                 val response = systemApi.dispatch("system.info")
                 if (response.optString("status") == "ok") {
-                    "System Core Ready"
+                    val data = response.optJSONObject("data")
+                    val version = data?.optString("core_version")
+                        ?.takeIf { !it.isNullOrBlank() }
+                    if (version != null) {
+                        "System Core Ready · v$version"
+                    } else {
+                        "System Core Ready"
+                    }
                 } else {
                     response.optJSONObject("error")?.optString("message")
+                        ?.takeIf { !it.isNullOrBlank() }
                         ?: "System Core returned an error"
                 }
             } catch (error: Exception) {
                 "Core initialization failed: ${error.message ?: "unknown error"}"
+            } catch (error: LinkageError) {
+                "Native Core unavailable: ${error.message ?: "library load failed"}"
             }
         }
     }

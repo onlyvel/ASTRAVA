@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astrava.dev/schemas/system-request-v1.json",
+  "title": "ASTRAVA System Request",
+  "type": "object",
+  "required": ["request_id", "api_major", "action", "payload"],
+  "properties": {
+    "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "api_major": { "type": "integer", "const": 1 },
+    "action": { "type": "string", "minLength": 1 },
+    "payload": { "type": "object" }
+  },
+  "additionalProperties": false
+}

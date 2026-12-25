@@ -5,6 +5,7 @@
 - `AstravaApplication` owns one process-scoped `AstravaRuntime`.
 - Runtime initialization is serialized and cached across Activity recreation.
 - Native initialization and System API calls run through the Kotlin bridge on an IO dispatcher.
+- `system.status` is routed through the live SQLite store and reports its connection and schema version.
 - Activities should use the shared runtime instead of constructing their own `SystemApiClient`.
 - The runtime does not own presentation state; a separately developed UI can call its typed entry points.
 

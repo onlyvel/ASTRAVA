@@ -6,6 +6,7 @@ members = [
   "core/resource_manager",
   "core/storage_core",
   "core/security_core",
+  "core/profile_system",
 ]
 
 [workspace.package]

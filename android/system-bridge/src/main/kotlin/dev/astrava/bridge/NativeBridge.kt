@@ -11,5 +11,6 @@ internal object NativeBridge {
     }
 
     external fun nativeGetApiVersion(): Int
+    external fun nativeInitialize(databasePath: String): String
     external fun nativeDispatch(requestJson: String): String
 }

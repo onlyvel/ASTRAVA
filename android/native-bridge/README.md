@@ -7,9 +7,10 @@ The `astrava-android-jni` crate builds the `astrava_core` shared library loaded 
 | Kotlin declaration | Exported JNI symbol |
 |---|---|
 | `nativeGetApiVersion()` | `Java_dev_astrava_bridge_NativeBridge_nativeGetApiVersion` |
+| `nativeInitialize(String)` | `Java_dev_astrava_bridge_NativeBridge_nativeInitialize` |
 | `nativeDispatch(String)` | `Java_dev_astrava_bridge_NativeBridge_nativeDispatch` |
 
-The bridge is intentionally thin. It converts the incoming Java string, calls `astrava_launcher_core::dispatch_json`, and returns the JSON response. Business logic must remain in Rust core crates. Kotlin calls must run off the main thread through `SystemApiClient`.
+The bridge is intentionally thin. `nativeInitialize` opens the application-private SQLite database once and stores the connection behind a process-wide mutex. It converts incoming Java strings, calls `astrava_launcher_core::dispatch_json` or `dispatch_json_with_storage`, and returns the JSON response. Persistent profile actions require successful initialization. Business logic must remain in Rust core crates. Kotlin calls must run off the main thread through `SystemApiClient`.
 
 ## Android build
 
@@ -28,7 +29,7 @@ cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
   build -p astrava-android-jni --release
 ```
 
-The generated `libastrava_core.so` files must be packaged under the matching ABI folders. The Android Gradle application module and its packaging configuration are not part of this bridge crate yet.
+Call `SystemApiClient.initialize(context.getDatabasePath("astrava.db").absolutePath)` once during application startup, before issuing profile actions. The generated `libastrava_core.so` files must be packaged under the matching ABI folders. The Android Gradle application module and its packaging configuration are not part of this bridge crate yet.
 
 ## Safety and limitations
 

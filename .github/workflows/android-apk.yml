@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -66,11 +66,19 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Publish APK to GitHub Release
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: astrava-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          test -f "$APK_PATH"
+          if gh release view astrava-dev >/dev/null 2>&1; then
+            gh release upload astrava-dev "$APK_PATH" --clobber
+          else
+            gh release create astrava-dev "$APK_PATH" \
+              --title "ASTRAVA Development Build" \
+              --notes "Automatically updated development APK for ASTRAVA Launcher." \
+              --prerelease \
+              --target "${GITHUB_SHA}"
+          fi

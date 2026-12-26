@@ -449,7 +449,7 @@ internal fun PageHeader(
         IconTile(icon, 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 1,
+            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)

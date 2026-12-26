@@ -181,6 +181,11 @@ def start(profile):
     time.sleep(8)
 
 
+def log_bounds(name):
+    """Layout bounds as the app reports them, to compare against the picture."""
+    log(f"BOUNDS {name}: " + "; ".join(f"{t or d}={list(b)}" for t, d, b in nodes() if t or d))
+
+
 def idle_cpu():
     """A redraw loop would keep the app busy while nobody is touching it."""
     pid = sh("pidof dev.astrava.launcher").strip()
@@ -197,6 +202,8 @@ def capture_all(prefix):
     for index, (name, labels) in enumerate(SECTIONS.items(), start=3):
         if navigate(labels):
             shot(f"{prefix}-{index:02d}-{name}")
+            if name == "overlay":
+                log_bounds(prefix)
 
 
 def type_into(labels, value):

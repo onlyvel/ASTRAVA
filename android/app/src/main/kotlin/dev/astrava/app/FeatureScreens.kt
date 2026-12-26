@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /** System facts reported by System Core at start-up. */
@@ -53,17 +54,35 @@ private fun UnavailableScreen(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
         PageHeader(icon, title, subtitle) { StatusChip("Not available yet", Tone.NEUTRAL) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // No intrinsic sizing: each pane fills the height and scrolls by itself,
+            // and narrow screens or large text stack the two instead.
             val paneHeight = maxHeight
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = paneHeight).height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)
+            val stacked = maxWidth / LocalDensity.current.fontScale < 560.dp
+            val explain: @Composable (Modifier) -> Unit = { modifier ->
+                StateView(headline, explanation, modifier, icon = icon) {
+                    SecondaryButton(actionLabel, onAction, icon = actionIcon)
+                }
+            }
+            val status: @Composable (Modifier) -> Unit = { modifier ->
+                SectionCard("Current status", modifier, AstravaIcons.About) {
+                    facts.forEach { DataRow(it.label, it.value) }
+                }
+            }
+            if (stacked) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
                 ) {
-                    StateView(headline, explanation, Modifier.weight(1.35f).fillMaxHeight(), icon = icon) {
-                        SecondaryButton(actionLabel, onAction, icon = actionIcon)
+                    explain(Modifier.fillMaxWidth())
+                    status(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
+                    Column(Modifier.weight(1.35f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        explain(Modifier.fillMaxWidth().heightIn(min = paneHeight))
                     }
-                    SectionCard("Current status", Modifier.weight(1f).fillMaxHeight(), AstravaIcons.About) {
-                        facts.forEach { DataRow(it.label, it.value) }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        status(Modifier.fillMaxWidth().heightIn(min = paneHeight))
                     }
                 }
             }

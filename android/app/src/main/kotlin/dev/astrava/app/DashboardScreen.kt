@@ -57,12 +57,17 @@ internal data class DashboardState(
 internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNavigate: (AstravaSection) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = (maxHeight * 0.52f).coerceIn(188.dp, 330.dp)
-        val stacked = maxWidth / LocalDensity.current.fontScale < 560.dp
+        val maxWidthDp = maxWidth
+        val fontScale = LocalDensity.current.fontScale
+        val stacked = maxWidthDp / fontScale < 560.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
         ) {
-            LaunchHero(state, onLaunch, heroHeight)
+            LaunchHero(
+                state, onLaunch, heroHeight,
+                stackAction = maxWidthDp / fontScale < 420.dp
+            )
             if (stacked) {
                 QuickActions(state, onNavigate, Modifier.fillMaxWidth())
                 MinecraftPanel(state, Modifier.fillMaxWidth())
@@ -92,7 +97,7 @@ private fun PanelRow(content: @Composable androidx.compose.foundation.layout.Row
 }
 
 @Composable
-private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp) {
+private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, stackAction: Boolean) {
     Column(
         Modifier.fillMaxWidth().heightIn(min = height)
             .clip(Astrava.PanelShape)
@@ -133,22 +138,35 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp) 
             }
         }
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            val idleWithoutGame = !state.minecraftInstalled && state.launchNotice.tone == Tone.NEUTRAL
+        val idleWithoutGame = !state.minecraftInstalled && state.launchNotice.tone == Tone.NEUTRAL
+        val message: @Composable (Modifier) -> Unit = { modifier ->
             Text(
                 if (idleWithoutGame) "Install Minecraft Bedrock to start it from here." else state.launchNotice.text,
-                modifier = Modifier.weight(1f).padding(bottom = 4.dp),
+                modifier = modifier,
                 color = if (state.launchNotice.tone == Tone.ERROR) Astrava.Danger else Astrava.White,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(14.dp))
+        }
+        val action: @Composable () -> Unit = {
             LaunchButton(
                 busy = state.launchNotice.tone == Tone.PROGRESS,
                 installed = state.minecraftInstalled,
                 onClick = onLaunch
             )
+        }
+        if (stackAction) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                message(Modifier.fillMaxWidth())
+                action()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                message(Modifier.weight(1f).padding(bottom = 4.dp))
+                Spacer(Modifier.width(14.dp))
+                action()
+            }
         }
     }
 }
@@ -222,7 +240,7 @@ private fun QuickActions(state: DashboardState, onNavigate: (AstravaSection) -> 
                 AstravaIcons.Performance, "Performance", "Device readout", Modifier.weight(1f)
             ) { onNavigate(AstravaSection.PERFORMANCE) }
             ActionTile(
-                AstravaIcons.Settings, "Settings", "App configuration", Modifier.weight(1f)
+                AstravaIcons.Settings, "Settings", "Configuration", Modifier.weight(1f)
             ) { onNavigate(AstravaSection.SETTINGS) }
         }
     }

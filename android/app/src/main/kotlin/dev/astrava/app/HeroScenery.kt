@@ -81,7 +81,7 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
         endY = height
     )
     val moonSize = block * 3f
-    val moon = Offset(width * 0.79f, height * 0.13f)
+    val moon = Offset(width * 0.86f, height * 0.13f)
     val halo = Brush.radialGradient(
         listOf(Astrava.Silver.copy(alpha = 0.3f), Color.Transparent),
         center = Offset(moon.x + moonSize / 2f, moon.y + moonSize / 2f),

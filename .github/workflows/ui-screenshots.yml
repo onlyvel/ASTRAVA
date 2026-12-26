@@ -24,10 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: original
-            app: "31f3bc3eb1bea45454f8c4700c1579371ec9de78702d4c68e11619a17059e53d"
-          - name: previous
-            app: "e61f3f1c38be2f2f5f7b42a4495d60d6871df6b79fca49a2721056cf0dc7fc98"
           - name: current
             app: ""
     steps:

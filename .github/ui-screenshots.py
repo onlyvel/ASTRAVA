@@ -44,10 +44,44 @@ def sh(command):
     return adb("shell", command).stdout.decode(errors="replace")
 
 
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def grab():
+    """Return PNG bytes, trying a second method when the first returns junk."""
+    data = adb("exec-out", "screencap", "-p").stdout
+    start_at = data.find(PNG_MAGIC)
+    if start_at >= 0:
+        return data[start_at:]
+    log(f"exec-out screencap returned {len(data)} bytes: {data[:200]!r}")
+    result = sh("screencap -p /sdcard/shot.png 2>&1")
+    adb("pull", "/sdcard/shot.png", "pulled.png")
+    if os.path.exists("pulled.png"):
+        data = open("pulled.png", "rb").read()
+        os.remove("pulled.png")
+        if data.startswith(PNG_MAGIC):
+            return data
+    log(f"file screencap also failed: {result[:200]!r}")
+    target = os.path.abspath("emu-shots")
+    os.makedirs(target, exist_ok=True)
+    adb("emu", "screenrecord", "screenshot", target)
+    time.sleep(2)
+    files = sorted(os.listdir(target))
+    if files:
+        data = open(os.path.join(target, files[-1]), "rb").read()
+        for name in files:
+            os.remove(os.path.join(target, name))
+        return data
+    log("emulator screenshot also failed")
+    return b""
+
+
 def shot(name):
-    with open(f"{OUT}/{name}.png", "wb") as handle:
-        handle.write(adb("exec-out", "screencap", "-p").stdout)
-    log(f"shot {name}")
+    data = grab()
+    if data:
+        with open(f"{OUT}/{name}.png", "wb") as handle:
+            handle.write(data)
+    log(f"shot {name} ({len(data)} bytes)")
 
 
 def nodes():
@@ -93,9 +127,12 @@ def tap(*labels, **options):
     return True
 
 
+current_size = [2400, 1080]
+
+
 def screen():
-    data = adb("exec-out", "screencap", "-p").stdout
-    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    """Landscape size of the active profile."""
+    return tuple(current_size)
 
 
 def swipe(x_fraction, from_y, to_y):
@@ -123,6 +160,7 @@ def navigate(labels):
 
 def start(profile):
     width, height, density = PROFILES[profile]
+    current_size[0], current_size[1] = max(width, height), min(width, height)
     sh(f"wm size {width}x{height}")
     sh(f"wm density {density}")
     time.sleep(2)
@@ -257,6 +295,9 @@ def main():
     crash = sh("logcat -d -b crash")
     with open(f"{OUT}/crash.txt", "w") as handle:
         handle.write(crash)
+    for line in sh("logcat -d -t 400").splitlines():
+        if re.search(r"ColorBuffer|gralloc|EGL_|OpenGLRenderer|RenderThread|libc +: Fatal|SIGSEGV|SIGABRT", line):
+            print("LOGCAT " + line[:300])
     emit_images()
     if "dev.astrava" in crash:
         print(crash)

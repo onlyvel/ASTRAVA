@@ -7,7 +7,7 @@
     <application
         android:name="dev.astrava.app.AstravaApplication"
         android:allowBackup="false"
-        android:label="ASTRAVA Launcher"
+        android:label="ASTRA"
         android:icon="@drawable/ic_astrava_launcher"
         android:roundIcon="@drawable/ic_astrava_launcher"
         android:supportsRtl="true"

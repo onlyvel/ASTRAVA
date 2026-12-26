@@ -135,8 +135,8 @@ private fun SummaryPanel(resources: List<JSONObject>, modifier: Modifier) {
         DataRow("Format", ".mcpack")
         DataRow("Size limit", "512 MiB")
         DataRow("Manifest", "At archive root")
-        DataRow("ASTRA storage", "Private"),
-        DataRow("Minecraft storage", "Separate"),
+        DataRow("ASTRA storage", "Private")
+        DataRow("Minecraft storage", "Separate")
         DataRow("Game folders", "Never modified")
     }
 }

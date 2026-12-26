@@ -3,6 +3,7 @@ package dev.astrava.app
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,12 +24,15 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
     val waterTop = height - block * 2f
 
     fun level(index: Int, base: Float, amplitude: Float, phase: Float): Int =
-        (base + sin(index * 0.23f + phase) * amplitude + sin(index * 0.071f + phase * 2f) * amplitude).roundToInt()
+        (base + sin(index * 0.47f + phase) * amplitude + sin(index * 0.13f + phase * 2f) * amplitude).roundToInt()
+
+    fun topOf(index: Int, base: Float, amplitude: Float, phase: Float): Float =
+        waterTop - level(index / 2, base, amplitude, phase) * block
 
     fun terrain(base: Float, amplitude: Float, phase: Float): Path = Path().apply {
         moveTo(0f, waterTop)
         for (index in 0 until columns) {
-            val top = waterTop - level(index / 2, base, amplitude, phase) * block
+            val top = topOf(index, base, amplitude, phase)
             lineTo(index * block, top)
             lineTo((index + 1) * block, top)
         }
@@ -36,22 +40,39 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
         close()
     }
 
-    val far = terrain(9f, 2.4f, 0.6f)
-    val middle = terrain(6f, 1.8f, 2.9f)
-    val near = terrain(2.6f, 1.1f, 4.4f)
-
-    val trees = Path().apply {
-        var index = 5
-        var step = 7
-        while (index < columns - 3) {
-            val ground = waterTop - level(index / 2, 2.6f, 1.1f, 4.4f) * block
-            val x = index * block
-            addRect(androidx.compose.ui.geometry.Rect(x, ground - block * 2f, x + block, ground))
-            addRect(androidx.compose.ui.geometry.Rect(x - block, ground - block * 4f, x + block * 2f, ground - block * 2f))
-            addRect(androidx.compose.ui.geometry.Rect(x, ground - block * 5f, x + block, ground - block * 4f))
-            index += step
-            step = if (step == 7) 12 else 7
+    /** A lit edge along the top of each column gives the terrain its block shape. */
+    fun caps(base: Float, amplitude: Float, phase: Float): Path = Path().apply {
+        for (index in 0 until columns) {
+            val top = topOf(index, base, amplitude, phase)
+            addRect(Rect(index * block, top, (index + 1) * block, top + block * 0.28f))
         }
+    }
+
+    val far = terrain(9f, 2.8f, 0.6f)
+    val middle = terrain(5.5f, 2f, 2.9f)
+    val near = terrain(2.4f, 1.1f, 4.4f)
+    val middleCaps = caps(5.5f, 2f, 2.9f)
+    val nearCaps = caps(2.4f, 1.1f, 4.4f)
+
+    val trunks = Path()
+    val leaves = Path()
+    val leafLight = Path()
+    // Trees stay on the open right-hand side, away from the headline.
+    var column = (columns * 0.5f).toInt()
+    var spacing = 9
+    while (column < columns - 4) {
+        val ground = topOf(column, 2.4f, 1.1f, 4.4f)
+        val x = column * block
+        fun at(left: Float, up: Float, right: Float, down: Float) =
+            Rect(x + left * block, ground - up * block, x + right * block, ground - down * block)
+        trunks.addRect(at(0f, 2f, 1f, 0f))
+        leaves.addRect(at(-2f, 4f, 3f, 2f))
+        leaves.addRect(at(-1f, 5f, 2f, 4f))
+        leafLight.addRect(at(-1f, 5f, 2f, 4.7f))
+        leafLight.addRect(at(-2f, 4f, -1f, 3.7f))
+        leafLight.addRect(at(2f, 4f, 3f, 3.7f))
+        column += spacing
+        spacing = if (spacing == 9) 14 else 9
     }
 
     val sky = Brush.verticalGradient(
@@ -88,11 +109,18 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
         }
         drawRect(halo)
         drawRect(Color(0xFFE6EDF2), topLeft = moon, size = Size(moonSize, moonSize))
-        drawRect(Color(0xFFC1D3DB), topLeft = Offset(moon.x + block, moon.y + block), size = Size(block, block))
-        drawPath(far, Color(0xFF2E405E))
-        drawPath(middle, Color(0xFF1D2C47))
-        drawPath(near, Color(0xFF111C31))
-        drawPath(trees, Color(0xFF111C31))
+        val crater = Color(0xFFC1D3DB)
+        drawRect(crater, Offset(moon.x + block * 0.4f, moon.y + block * 0.5f), Size(block * 0.8f, block * 0.8f))
+        drawRect(crater, Offset(moon.x + block * 1.8f, moon.y + block * 1.7f), Size(block * 0.6f, block * 0.6f))
+        drawRect(crater, Offset(moon.x + block * 0.9f, moon.y + block * 2.2f), Size(block * 0.4f, block * 0.4f))
+        drawPath(far, Color(0xFF364C70))
+        drawPath(middle, Color(0xFF223454))
+        drawPath(middleCaps, Astrava.Silver.copy(alpha = 0.14f))
+        drawPath(near, Color(0xFF101A2E))
+        drawPath(nearCaps, Astrava.Silver.copy(alpha = 0.12f))
+        drawPath(trunks, Color(0xFF0C1322))
+        drawPath(leaves, Color(0xFF1B2D47))
+        drawPath(leafLight, Color(0xFF34496A))
         drawRect(Color(0xFF182743), topLeft = Offset(0f, waterTop), size = Size(width, height - waterTop))
         for (ripple in 0..5) {
             drawRect(

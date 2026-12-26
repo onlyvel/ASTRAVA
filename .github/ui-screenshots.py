@@ -54,6 +54,7 @@ def grab():
     if start_at >= 0:
         return data[start_at:]
     log(f"exec-out screencap returned {len(data)} bytes: {data[:200]!r}")
+    log(f"devices: {adb('devices').stdout!r}")
     result = sh("screencap -p /sdcard/shot.png 2>&1")
     adb("pull", "/sdcard/shot.png", "pulled.png")
     if os.path.exists("pulled.png"):
@@ -142,14 +143,22 @@ def swipe(x_fraction, from_y, to_y):
     time.sleep(1.2)
 
 
+def sidebar_x():
+    width, _ = screen()
+    box = find(["Launcher", "Resources", "Mods", "Device", "Overlay", "MCP", "Settings", "About"])
+    if box and box[0] < width * 0.22:
+        return (box[0] + box[2]) / 2 / width
+    return 0.11
+
+
 def navigate(labels):
     """Sidebar items are left of everything else; scroll the sidebar if needed."""
     width, _ = screen()
     for direction in (None, "up", "up", "up", "down", "down", "down"):
         if direction == "up":
-            swipe(0.04, 0.72, 0.3)
+            swipe(sidebar_x(), 0.7, 0.35)
         elif direction == "down":
-            swipe(0.04, 0.35, 0.8)
+            swipe(sidebar_x(), 0.35, 0.7)
         box = find(labels)
         if box and box[0] < width * 0.22:
             tap_box(box)
@@ -266,30 +275,23 @@ def main():
     sh("settings put secure immersive_mode_confirmations confirmed")
     sh("settings put secure show_ime_with_hard_keyboard 0")
     sh("logcat -c")
+    target = os.environ.get("PROFILE", "phone-914x411")
     try:
-        if os.environ.get("BASELINE") == "true":
-            # Older versions: only what is needed to compare the Home layout.
-            for profile in ("small-800x360", "phone-914x411"):
-                start(profile)
-                shot(f"{profile}-01-home")
-                swipe(0.6, 0.85, 0.25)
-                shot(f"{profile}-02-home-scrolled")
-            emit_images()
-            return
-        start("phone-914x411")
-        capture_all("empty-phone")
-        start("phone-914x411")
-        seed()
-        for profile in PROFILES:
-            start(profile)
-            capture_all(profile)
-        start("small-800x360")
-        sh("settings put system font_scale 1.3")
-        time.sleep(3)
-        start("small-800x360")
-        shot("largefont-01-home")
-        if navigate(SECTIONS["launcher"]):
-            shot("largefont-03-launcher")
+        if target == "phone-empty":
+            start("phone-914x411")
+            capture_all("empty-phone")
+        else:
+            start(target)
+            seed()
+            start(target)
+            capture_all(target)
+            if target == "small-800x360":
+                sh("settings put system font_scale 1.3")
+                time.sleep(3)
+                start(target)
+                shot("largefont-01-home")
+                if navigate(SECTIONS["launcher"]):
+                    shot("largefont-03-launcher")
     except Exception:
         log(traceback.format_exc())
     crash = sh("logcat -d -b crash")

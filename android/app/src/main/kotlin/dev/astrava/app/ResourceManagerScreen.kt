@@ -61,6 +61,7 @@ internal fun ResourceManagerScreen(
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val twoPane = maxWidth >= 600.dp
+            val paneHeight = maxOf(maxHeight, 220.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (notice != null) {
@@ -72,7 +73,7 @@ internal fun ResourceManagerScreen(
                     if (resources.isEmpty()) {
                         item(key = "state") {
                             LibraryState(loadState, importing, onImport, onRefresh,
-                                Modifier.fillParentMaxWidth().heightIn(min = 220.dp))
+                                Modifier.fillParentMaxWidth().heightIn(min = paneHeight))
                         }
                     } else {
                         itemsIndexed(

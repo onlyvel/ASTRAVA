@@ -65,6 +65,7 @@ internal fun ProjectManagerScreen(
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val twoPane = maxWidth >= 600.dp
+            val paneHeight = maxOf(maxHeight, 220.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (notice != null) {
@@ -74,12 +75,12 @@ internal fun ProjectManagerScreen(
                         item(key = "stale") { NoticeBanner(Notice(loadState.message, Tone.ERROR)) }
                     }
                     if (!twoPane && activeProjectId != null) {
-                        item(key = "session") { SessionPanel(active, activeProjectId, onClose, Modifier.fillMaxWidth()) }
+                        item(key = "session") { SessionPanel(active, activeProjectId, projects.size, onClose, Modifier.fillMaxWidth()) }
                     }
                     if (projects.isEmpty()) {
                         item(key = "state") {
                             ProjectState(loadState, onRefresh, { showCreate = true },
-                                Modifier.fillParentMaxWidth().heightIn(min = 220.dp))
+                                Modifier.fillParentMaxWidth().heightIn(min = paneHeight))
                         }
                     } else {
                         items(projects, key = { it.optString("id") }) { project ->
@@ -97,7 +98,7 @@ internal fun ProjectManagerScreen(
                 }
                 if (twoPane) {
                     SessionPanel(
-                        active, activeProjectId, onClose,
+                        active, activeProjectId, projects.size, onClose,
                         Modifier.width(236.dp).fillMaxHeight()
                     )
                 }
@@ -195,7 +196,13 @@ private fun ProjectState(loadState: LoadState, onRefresh: () -> Unit, onCreate: 
 }
 
 @Composable
-private fun SessionPanel(project: JSONObject?, activeProjectId: String?, onClose: () -> Unit, modifier: Modifier) {
+private fun SessionPanel(
+    project: JSONObject?,
+    activeProjectId: String?,
+    projectCount: Int,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
     val open = activeProjectId != null
     Column(
         modifier.astravaPanel().verticalScroll(rememberScrollState()).padding(14.dp),
@@ -223,6 +230,8 @@ private fun SessionPanel(project: JSONObject?, activeProjectId: String?, onClose
                 "Open a project to make it the active session. Only one session can be open at a time.",
                 color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
             )
+            DataRow("Saved projects", projectCount.toString())
+            DataRow("Stored", "On this device")
         }
     }
 }

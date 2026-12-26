@@ -2,8 +2,11 @@ package dev.astrava.app
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +27,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,36 +112,33 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
             )
         )
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.weight(1f)) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                AstravaSection.values().toList().groupBy { it.group }.forEach { (group, sections) ->
-                    if (!compact) {
-                        Text(
-                            group.label,
-                            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
-                            color = Astrava.TextSecondary.copy(alpha = 0.7f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    sections.forEach { section ->
-                        NavigationItem(section, section == selected, compact) { onSelect(section) }
-                    }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            AstravaSection.values().toList().groupBy { it.group }.forEach { (group, sections) ->
+                if (!compact) {
+                    Text(
+                        group.label,
+                        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
+                        color = Astrava.TextSecondary.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                sections.forEach { section ->
+                    NavigationItem(section, section == selected, compact) { onSelect(section) }
                 }
             }
-            // Signals that more destinations are below on short screens.
-            if (scroll.canScrollForward) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Astrava.Surface))
-                    ),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Text("▾ MORE", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+        }
+        // Signals that more destinations are below on short screens. The row keeps
+        // its height either way, so showing it never resizes the list above.
+        if (compact) {
+            Text(
+                if (scroll.canScrollForward) "▾ MORE" else " ",
+                modifier = Modifier.padding(top = 2.dp),
+                color = Astrava.Silver,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
         if (!compact) {
             Row(
@@ -157,8 +159,11 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Boolean, onClick: () -> Unit) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(active) { if (active) requester.bringIntoView() }
     val content by animateColorAsState(
         when {
             active -> Astrava.White
@@ -174,6 +179,7 @@ private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Bo
         if (active) Astrava.Elevated else Color.Transparent, tween(160), label = "navEnd"
     )
     val container = Modifier.fillMaxWidth()
+        .bringIntoViewRequester(requester)
         .heightIn(min = if (compact) 48.dp else Astrava.TouchTarget)
         .clip(Astrava.ItemShape)
         .background(Brush.horizontalGradient(listOf(fillStart, fillEnd)))

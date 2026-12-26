@@ -134,14 +134,18 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp) 
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.width(14.dp))
-            LaunchButton(busy = state.launchNotice.tone == Tone.PROGRESS, onClick = onLaunch)
+            LaunchButton(
+                busy = state.launchNotice.tone == Tone.PROGRESS,
+                installed = state.minecraftInstalled,
+                onClick = onLaunch
+            )
         }
     }
 }
 
 /** The one primary action of the app: larger than any other control. */
 @Composable
-private fun LaunchButton(busy: Boolean, onClick: () -> Unit) {
+private fun LaunchButton(busy: Boolean, installed: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.35f), Astrava.ButtonShape).padding(4.dp)
     ) {
@@ -174,7 +178,11 @@ private fun LaunchButton(busy: Boolean, onClick: () -> Unit) {
                 Column(Modifier.padding(end = 8.dp)) {
                     Text("LAUNCH MINECRAFT", color = Astrava.Midnight, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (busy) "Sending request…" else "Opens the installed game",
+                        when {
+                            busy -> "Sending request…"
+                            installed -> "Opens the installed game"
+                            else -> "Game not found on this device"
+                        },
                         color = Astrava.Elevated,
                         style = MaterialTheme.typography.bodySmall
                     )

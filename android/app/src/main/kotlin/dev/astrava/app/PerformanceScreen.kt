@@ -32,7 +32,7 @@ internal fun PerformanceScreen() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
         PageHeader(
             AstravaIcons.Performance, "Device Performance",
-            "A read-only snapshot. ASTRAVA does not tune or change your device."
+            "A read-only snapshot. ASTRA does not tune or change your device."
         ) {
             SecondaryButton("READ AGAIN", { reading++ }, icon = AstravaIcons.Refresh)
         }

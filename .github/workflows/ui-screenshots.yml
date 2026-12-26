@@ -76,6 +76,9 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 
+      - name: Install image tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+
       - name: Free disk space for the emulator
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
@@ -90,6 +93,8 @@ jobs:
 
       - name: Capture screens on an emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          BASELINE: ${{ matrix.app != '' }}
         with:
           api-level: 34
           arch: x86_64

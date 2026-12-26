@@ -108,12 +108,15 @@ def swipe(x_fraction, from_y, to_y):
 def navigate(labels):
     """Sidebar items are left of everything else; scroll the sidebar if needed."""
     width, _ = screen()
-    for attempt in range(3):
+    for direction in (None, "up", "up", "up", "down", "down", "down"):
+        if direction == "up":
+            swipe(0.04, 0.72, 0.3)
+        elif direction == "down":
+            swipe(0.04, 0.35, 0.8)
         box = find(labels)
         if box and box[0] < width * 0.22:
             tap_box(box)
             return True
-        swipe(0.05, 0.8 if attempt == 0 else 0.35, 0.35 if attempt == 0 else 0.85)
     log(f"navigation failed: {labels}")
     return False
 
@@ -226,6 +229,15 @@ def main():
     sh("settings put secure show_ime_with_hard_keyboard 0")
     sh("logcat -c")
     try:
+        if os.environ.get("BASELINE") == "true":
+            # Older versions: only what is needed to compare the Home layout.
+            for profile in ("small-800x360", "phone-914x411"):
+                start(profile)
+                shot(f"{profile}-01-home")
+                swipe(0.6, 0.85, 0.25)
+                shot(f"{profile}-02-home-scrolled")
+            emit_images()
+            return
         start("phone-914x411")
         capture_all("empty-phone")
         start("phone-914x411")

@@ -108,7 +108,7 @@ private fun LibraryState(
         ) { SecondaryButton("TRY AGAIN", onRefresh, icon = AstravaIcons.Refresh) }
         LoadState.Ready -> StateView(
             "Your library is empty",
-            "Choose a .mcpack file. ASTRAVA checks its manifest and keeps a private ASTRA-only copy.",
+            "Choose a .mcpack file. ASTRA checks its manifest and keeps a private ASTRA-only copy.",
             modifier, icon = AstravaIcons.Import
         ) { PrimaryButton("CHOOSE A PACK", onImport, icon = AstravaIcons.Import, busy = importing) }
     }

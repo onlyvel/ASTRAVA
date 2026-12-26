@@ -116,7 +116,7 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
             Column {
                 Text("MINECRAFT BEDROCK LAUNCHER", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
                 Text(
-                    "ASTRAVA CLIENT",
+                    "ASTRA CLIENT",
                     color = Astrava.White,
                     style = if (height >= 240.dp) {
                         MaterialTheme.typography.displaySmall
@@ -329,7 +329,7 @@ private fun SystemPanel(state: DashboardState, modifier: Modifier) {
         DataRow("Model", Build.MODEL.ifBlank { "Android device" })
         DataRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         Spacer(Modifier.height(2.dp))
-        Text("ASTRAVA", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
+        Text("ASTRA", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
         DataRow("Launcher", "v${BuildConfig.VERSION_NAME}")
         DataRow(
             "System Core",

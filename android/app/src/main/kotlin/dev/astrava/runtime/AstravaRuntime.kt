@@ -40,7 +40,7 @@ class AstravaRuntime(context: Context) {
             check(response.optString("status") == "ok") {
                 response.optJSONObject("error")?.optString("message")
                     ?.takeIf { it.isNotBlank() }
-                    ?: "ASTRAVA System Core did not return system information"
+                    ?: "ASTRA System Core did not return system information"
             }
             initialized = true
             cachedSystemInfo = JSONObject(response.toString())
@@ -50,7 +50,7 @@ class AstravaRuntime(context: Context) {
 
     suspend fun dispatch(action: String, payload: JSONObject = JSONObject()): JSONObject {
         initialize()
-        check(initialized) { "ASTRAVA runtime is not initialized" }
+        check(initialized) { "ASTRA runtime is not initialized" }
         return api.dispatch(action, payload)
     }
 
@@ -68,19 +68,19 @@ class AstravaRuntime(context: Context) {
      */
     suspend fun launchMinecraft(): MinecraftLaunchManager.LaunchResult {
         initialize()
-        check(initialized) { "ASTRAVA runtime is not initialized" }
+        check(initialized) { "ASTRA runtime is not initialized" }
         return withContext(Dispatchers.Main) {
             MinecraftLaunchManager.launch(appContext)
         }
     }
 
     /**
-     * Imports a user-selected .mcpack into ASTRAVA-private storage.
+     * Imports a user-selected .mcpack into ASTRA-private storage.
      * The URI must come from an explicit Android document-picker selection.
      */
     suspend fun importResource(uri: Uri): JSONObject {
         initialize()
-        check(initialized) { "ASTRAVA runtime is not initialized" }
+        check(initialized) { "ASTRA runtime is not initialized" }
         return resourceImportManager.import(uri)
     }
 

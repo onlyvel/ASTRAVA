@@ -34,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -113,7 +115,24 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
         )
         Spacer(Modifier.height(6.dp))
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            Modifier.weight(1f).fillMaxWidth()
+                // A soft fade over the cut-off edge shows the list continues.
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.canScrollForward) {
+                        val fade = 28.dp.toPx()
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Astrava.Surface),
+                                startY = size.height - fade,
+                                endY = size.height
+                            ),
+                            topLeft = Offset(0f, size.height - fade),
+                            size = Size(size.width, fade)
+                        )
+                    }
+                }
+                .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             AstravaSection.values().toList().groupBy { it.group }.forEach { (group, sections) ->

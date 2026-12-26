@@ -153,6 +153,8 @@ def sidebar_x():
 
 def navigate(labels):
     """Sidebar items are left of everything else; scroll the sidebar if needed."""
+    if "emulator-" not in adb("devices").stdout.decode():
+        raise RuntimeError("The emulator is no longer running")
     width, _ = screen()
     for direction in (None, "up", "up", "up", "down", "down", "down"):
         if direction == "up":
@@ -178,8 +180,16 @@ def start(profile):
     time.sleep(8)
 
 
+def idle_cpu():
+    """A redraw loop would keep the app busy while nobody is touching it."""
+    pid = sh("pidof dev.astrava.launcher").strip()
+    if pid:
+        log("IDLE " + " | ".join(sh(f"sleep 6; top -b -n 1 -q -p {pid}").split("\n")))
+
+
 def capture_all(prefix):
     shot(f"{prefix}-01-home")
+    idle_cpu()
     swipe(0.6, 0.85, 0.25)
     shot(f"{prefix}-02-home-scrolled")
     swipe(0.6, 0.3, 0.9)

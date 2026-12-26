@@ -61,6 +61,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # The emulator's software GPU process dies while drawing this UI on CI
+      # runners, so the review build draws on the CPU. Not applied to release APKs.
+      - name: Use software rendering for the review build
+        run: sed -i 's/<application$/<application android:hardwareAccelerated="false"/' android/app/src/main/AndroidManifest.xml
+
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 

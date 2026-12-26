@@ -5,14 +5,20 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
     <path android:fillColor="#0B1221" android:pathData="M0,0h512v512h-512z"/>
-    <path android:fillColor="#F8F9FF" android:pathData="M256,44 L478,426 L423,426 L256,137 L89,426 L34,426 Z"/>
-    <path android:fillColor="#C1D3DB" android:pathData="M256,137 L423,426 L368,426 L256,232 L144,426 L89,426 Z"/>
-    <path android:fillColor="#E7EEF9" android:pathData="M256,137 L256,232 L144,426 L89,426 Z"/>
-    <path android:fillColor="#AABBD2" android:pathData="M256,137 L423,426 L368,426 L256,232 Z"/>
-    <path android:fillColor="#0B1221" android:pathData="M256,183 L352,349 L309,349 L256,441 L203,349 L160,349 Z"/>
-    <path android:fillColor="#F8F9FF" android:pathData="M256,225 L319,332 L278,319 L256,391 L234,319 L193,332 Z"/>
-    <path android:fillColor="#C1D3DB" android:pathData="M256,225 L256,391 L234,319 L193,332 Z"/>
-    <path android:fillColor="#AABBD2" android:pathData="M256,225 L319,332 L278,319 Z"/>
-    <path android:fillColor="#DDE7F5" android:pathData="M89,426 L144,426 L256,478 L256,441 L203,349 L160,349 Z"/>
-    <path android:fillColor="#8E9FB8" android:pathData="M423,426 L368,426 L256,478 L256,441 L309,349 L352,349 Z"/>
+    <!-- Angular ASTRA monogram: silver outer frame with a dark inset. -->
+    <path android:fillColor="#C1D3DB"
+        android:pathData="M256,34 L476,454 L352,438 L306,354 L282,354 L282,454 L38,454 L76,350 L158,350 L190,292 L88,292 L146,206 L206,232 Z"/>
+    <path android:fillColor="#0B1221"
+        android:pathData="M256,92 L424,402 L374,396 L324,292 L250,292 L250,418 L94,418 L116,374 L178,374 L224,278 L146,278 L180,232 L220,252 Z"/>
+    <!-- Interlocking central cut, echoing the supplied ASTRA mark. -->
+    <path android:fillColor="#F8F9FF"
+        android:pathData="M256,146 L324,266 L286,258 L256,312 L226,258 L188,266 Z"/>
+    <path android:fillColor="#C1D3DB"
+        android:pathData="M256,146 L256,312 L226,258 L188,266 Z"/>
+    <path android:fillColor="#0B1221"
+        android:pathData="M258,182 L278,248 L258,244 L240,276 L240,224 Z"/>
+    <path android:fillColor="#AAB8C9"
+        android:pathData="M94,418 L156,418 L250,454 L250,418 L178,374 L116,374 Z"/>
+    <path android:fillColor="#AAB8C9"
+        android:pathData="M424,402 L374,396 L306,354 L282,354 L282,454 L352,438 Z"/>
 </vector>

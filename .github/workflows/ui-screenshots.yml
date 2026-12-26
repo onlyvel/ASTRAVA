@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [small-800x360, tablet-1280x800]
+        profile: [narrow-640x360, small-800x360]
     steps:
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256

@@ -99,7 +99,8 @@ internal fun ProjectManagerScreen(
                 if (twoPane) {
                     SessionPanel(
                         active, activeProjectId, projects.size, onClose,
-                        Modifier.width(236.dp).fillMaxHeight()
+                        Modifier.width(236.dp).fillMaxHeight(),
+                        scrollable = true
                     )
                 }
             }
@@ -201,11 +202,17 @@ private fun SessionPanel(
     activeProjectId: String?,
     projectCount: Int,
     onClose: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    // Only the side pane scrolls by itself. Inside the list the panel must not:
+    // a scroll container nested in a LazyColumn item crashes at measure time.
+    scrollable: Boolean = false
 ) {
     val open = activeProjectId != null
+    val scroll = rememberScrollState()
     Column(
-        modifier.astravaPanel().verticalScroll(rememberScrollState()).padding(14.dp),
+        modifier.astravaPanel()
+            .then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         StatusChip(if (open) "Session open" else "No session", if (open) Tone.SUCCESS else Tone.NEUTRAL)

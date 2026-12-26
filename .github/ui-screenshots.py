@@ -14,6 +14,7 @@ APK = "android/app/build/outputs/apk/debug/app-debug.apk"
 ACTIVITY = "dev.astrava.launcher/dev.astrava.app.MainActivity"
 # Natural (portrait) size and density. The app itself forces landscape.
 PROFILES = {
+    "narrow-640x360": (720, 1280, 320),
     "small-800x360": (720, 1600, 320),
     "phone-914x411": (1080, 2400, 420),
     "tablet-1280x800": (1600, 2560, 320),
@@ -300,7 +301,7 @@ def main():
             seed()
             start(target)
             capture_all(target)
-            if target == "small-800x360":
+            if target in ("small-800x360", "narrow-640x360"):
                 sh("settings put system font_scale 1.3")
                 time.sleep(3)
                 start(target)

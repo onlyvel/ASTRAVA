@@ -7,7 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,7 +35,9 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     private var coreStatus by mutableStateOf("Connecting to System Core…")
     private var coreTone by mutableStateOf(Tone.PROGRESS)
+    private var coreInfo by mutableStateOf(CoreInfo(null, null, null))
     private var minecraftInstalled by mutableStateOf(false)
+    private var minecraftVersion by mutableStateOf<String?>(null)
     private var launchNotice by mutableStateOf(Notice("Ready when you are.", Tone.NEUTRAL))
     private var resourceItems by mutableStateOf<List<JSONObject>>(emptyList())
     private var resourceLoadState by mutableStateOf<LoadState>(LoadState.Loading)
@@ -48,7 +54,6 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(barColor),
             navigationBarStyle = SystemBarStyle.dark(barColor)
         )
-        minecraftInstalled = (application as AstravaApplication).runtime.isMinecraftInstalled()
 
         setContent {
             val runtime = (application as AstravaApplication).runtime
@@ -77,6 +82,11 @@ class MainActivity : ComponentActivity() {
                 val response = runtime.initialize()
                 val data = response.optJSONObject("data")
                 val version = data?.optString("core_version")?.takeIf { !it.isNullOrBlank() }
+                coreInfo = CoreInfo(
+                    version = version,
+                    apiMajor = data?.optInt("api_major", -1)?.takeIf { it >= 0 },
+                    stage = data?.optString("stage")?.takeIf { !it.isNullOrBlank() }
+                )
                 coreStatus = if (version != null) "Ready · Core v$version" else "System Core ready"
                 coreTone = Tone.SUCCESS
 
@@ -88,6 +98,13 @@ class MainActivity : ComponentActivity() {
                 onCoreFailure("Native Core unavailable")
             }
         }
+    }
+
+    /** Re-read on every resume, so installing or updating the game is reflected. */
+    override fun onResume() {
+        super.onResume()
+        minecraftInstalled = (application as AstravaApplication).runtime.isMinecraftInstalled()
+        minecraftVersion = minecraftVersionName(this)
     }
 
     private fun onCoreFailure(message: String) {
@@ -221,9 +238,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AstravaShell(onImportResource: () -> Unit) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Astrava.Backdrop).safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop().safeDrawingPadding()) {
             val compact = maxWidth < 840.dp || maxHeight < 480.dp
-            val edge = if (compact) 8.dp else 12.dp
+            val edge = if (compact) 8.dp else 14.dp
             Row(
                 Modifier.fillMaxSize().padding(edge),
                 horizontalArrangement = Arrangement.spacedBy(edge)
@@ -231,10 +248,17 @@ class MainActivity : ComponentActivity() {
                 Sidebar(selected = selected, compact = compact, onSelect = { selected = it })
                 Column(
                     Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TopBar(selected.title, coreStatus, coreTone)
-                    SectionContent(selected, onImportResource) { selected = it }
+                    AnimatedContent(
+                        targetState = selected,
+                        modifier = Modifier.weight(1f),
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) },
+                        label = "section"
+                    ) { section ->
+                        SectionContent(section, onImportResource) { selected = it }
+                    }
                 }
             }
         }
@@ -253,6 +277,7 @@ class MainActivity : ComponentActivity() {
                 activeProjectId = activeProjectId,
                 loadState = projectLoadState,
                 notice = projectNotice,
+                onDismissNotice = { projectNotice = null },
                 onCreate = { name, description -> lifecycleScope.launch { createProject(name, description) } },
                 onOpen = { id -> lifecycleScope.launch { openProject(id) } },
                 onClose = { lifecycleScope.launch { closeProject() } },
@@ -267,18 +292,23 @@ class MainActivity : ComponentActivity() {
                 resources = resourceItems,
                 loadState = resourceLoadState,
                 notice = resourceNotice,
+                onDismissNotice = { resourceNotice = null },
                 onImport = onImportResource,
                 onRefresh = {
                     if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
                     lifecycleScope.launch { refreshResourceLibrary() }
                 }
             )
-            AstravaSection.MODS -> PlannedScreen("Mod Manager", "Mod management is not implemented yet.", section.icon)
-            AstravaSection.PERFORMANCE -> PlannedScreen("Performance Center", "Device tuning and performance monitoring are not available yet.", section.icon)
-            AstravaSection.OVERLAY -> PlannedScreen("In-game Overlay", "Overlay controls are not implemented yet.", section.icon)
-            AstravaSection.MCP -> PlannedScreen("MCP Connectors", "Connector management will appear here when integration support is ready.", section.icon)
-            AstravaSection.SETTINGS -> PlannedScreen("Settings", "Application preferences will appear here.", section.icon)
-            AstravaSection.ABOUT -> AboutScreen(coreStatus)
+            AstravaSection.MODS -> ModsScreen(
+                behaviorPacks = resourceItems.count { it.optString("kind") == "behavior_pack" }
+                    .takeIf { resourceLoadState == LoadState.Ready || resourceItems.isNotEmpty() },
+                onOpenResources = { onNavigate(AstravaSection.RESOURCES) }
+            )
+            AstravaSection.PERFORMANCE -> PerformanceScreen()
+            AstravaSection.OVERLAY -> OverlayScreen(onHome = { onNavigate(AstravaSection.HOME) })
+            AstravaSection.MCP -> ConnectorsScreen(onAbout = { onNavigate(AstravaSection.ABOUT) })
+            AstravaSection.SETTINGS -> SettingsScreen()
+            AstravaSection.ABOUT -> AboutScreen(coreInfo)
             AstravaSection.SOCIAL -> Unit
         }
     }
@@ -289,7 +319,9 @@ class MainActivity : ComponentActivity() {
         return DashboardState(
             coreStatus = coreStatus,
             coreTone = coreTone,
+            coreVersion = coreInfo.version,
             minecraftInstalled = minecraftInstalled,
+            minecraftVersion = minecraftVersion,
             launchNotice = launchNotice,
             projectCount = projectItems.size.takeIf { projectsKnown },
             activeProjectName = projectItems.firstOrNull { it.optString("id") == activeProjectId }?.optString("name"),

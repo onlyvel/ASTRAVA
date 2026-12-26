@@ -1,5 +1,7 @@
 package dev.astrava.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,73 +24,134 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+internal enum class NavGroup(val label: String) { PLAY("PLAY"), TOOLS("TOOLS"), SYSTEM("SYSTEM") }
 
 internal enum class AstravaSection(
     val title: String,
     val shortTitle: String,
     val icon: ImageVector,
+    val group: NavGroup,
     val enabled: Boolean = true
 ) {
-    HOME("Home", "Home", AstravaIcons.Home),
-    LAUNCHER("Launcher", "Launcher", AstravaIcons.Projects),
-    RESOURCES("Resource Manager", "Resources", AstravaIcons.Resources),
-    MODS("Mod Manager", "Mods", AstravaIcons.Mods),
-    PERFORMANCE("Performance Center", "Perf.", AstravaIcons.Performance),
-    OVERLAY("Overlay", "Overlay", AstravaIcons.Overlay),
-    MCP("MCP Connectors", "MCP", AstravaIcons.Connectors),
-    SOCIAL("Social", "Social", AstravaIcons.Social, enabled = false),
-    SETTINGS("Settings", "Settings", AstravaIcons.Settings),
-    ABOUT("About ASTRAVA", "About", AstravaIcons.About)
+    HOME("Home", "Home", AstravaIcons.Home, NavGroup.PLAY),
+    LAUNCHER("Launcher", "Launcher", AstravaIcons.Projects, NavGroup.PLAY),
+    RESOURCES("Resources", "Resources", AstravaIcons.Resources, NavGroup.PLAY),
+    MODS("Mod Manager", "Mods", AstravaIcons.Mods, NavGroup.TOOLS),
+    PERFORMANCE("Performance", "Device", AstravaIcons.Performance, NavGroup.TOOLS),
+    OVERLAY("Overlay", "Overlay", AstravaIcons.Overlay, NavGroup.TOOLS),
+    MCP("MCP Connectors", "MCP", AstravaIcons.Connectors, NavGroup.TOOLS),
+    SOCIAL("Social", "Social", AstravaIcons.Social, NavGroup.SYSTEM, enabled = false),
+    SETTINGS("Settings", "Settings", AstravaIcons.Settings, NavGroup.SYSTEM),
+    ABOUT("About", "About", AstravaIcons.About, NavGroup.SYSTEM)
+}
+
+/** Midnight backdrop with two soft light sources. Built once per size. */
+internal fun Modifier.astravaBackdrop(): Modifier = drawWithCache {
+    val upper = Brush.radialGradient(
+        listOf(Color(0xFF1C2B43).copy(alpha = 0.75f), Color.Transparent),
+        center = Offset(size.width * 0.72f, 0f),
+        radius = size.width * 0.55f
+    )
+    val lower = Brush.radialGradient(
+        listOf(Astrava.Silver.copy(alpha = 0.06f), Color.Transparent),
+        center = Offset(0f, size.height),
+        radius = size.width * 0.4f
+    )
+    onDrawBehind {
+        drawRect(Astrava.Midnight)
+        drawRect(upper)
+        drawRect(lower)
+    }
 }
 
 /** [compact] turns the sidebar into a narrow icon rail for small landscape screens. */
 @Composable
 internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (AstravaSection) -> Unit) {
+    val scroll = rememberScrollState()
     Column(
-        Modifier.width(if (compact) 80.dp else 208.dp).fillMaxHeight()
+        Modifier.width(if (compact) 78.dp else 214.dp).fillMaxHeight()
             .astravaPanel()
-            .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 10.dp),
+            .padding(horizontal = if (compact) 5.dp else 10.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (compact) {
-            AstravaEmblem(36.dp)
+            AstravaEmblem(38.dp)
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AstravaEmblem(38.dp)
-                Spacer(Modifier.width(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                AstravaEmblem(44.dp)
+                Spacer(Modifier.width(11.dp))
                 Column {
-                    Text("ASTRAVA", color = Astrava.White, style = MaterialTheme.typography.titleMedium)
-                    Text("LAUNCHER", color = Astrava.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("ASTRAVA", color = Astrava.White, style = MaterialTheme.typography.titleLarge)
+                    Text("LAUNCHER", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            AstravaSection.values().forEach { section ->
-                NavigationItem(section, section == selected, compact) { onSelect(section) }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).background(
+                Brush.horizontalGradient(listOf(Color.Transparent, Astrava.LineBright, Color.Transparent))
+            )
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.weight(1f)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                AstravaSection.values().toList().groupBy { it.group }.forEach { (group, sections) ->
+                    if (!compact) {
+                        Text(
+                            group.label,
+                            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
+                            color = Astrava.TextSecondary.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    sections.forEach { section ->
+                        NavigationItem(section, section == selected, compact) { onSelect(section) }
+                    }
+                }
+            }
+            // Signals that more destinations are below on short screens.
+            if (scroll.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Astrava.Surface))
+                    ),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Text("▾ MORE", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
         if (!compact) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Astrava.Line))
-            Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp)) {
-                Text("Local profile", color = Astrava.White, style = MaterialTheme.typography.labelMedium)
-                Text(
-                    "ASTRAVA · v${BuildConfig.VERSION_NAME}",
-                    color = Astrava.Muted,
-                    style = MaterialTheme.typography.bodySmall
-                )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(Astrava.ItemShape)
+                    .background(Astrava.Midnight.copy(alpha = 0.6f))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AstravaIcons.Person, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    Text("Local profile", color = Astrava.White, style = MaterialTheme.typography.labelMedium)
+                    Text("v${BuildConfig.VERSION_NAME}", color = Astrava.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -96,51 +159,64 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
 
 @Composable
 private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Boolean, onClick: () -> Unit) {
-    val content = when {
-        active -> Astrava.White
-        section.enabled -> Astrava.Silver
-        else -> Astrava.Muted.copy(alpha = 0.6f)
-    }
-    val fill = if (active) {
-        Brush.horizontalGradient(listOf(Astrava.Selected, Astrava.Raised))
-    } else {
-        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-    }
+    val content by animateColorAsState(
+        when {
+            active -> Astrava.White
+            section.enabled -> Astrava.TextSecondary
+            else -> Astrava.TextSecondary.copy(alpha = 0.45f)
+        },
+        tween(160), label = "navContent"
+    )
+    val fillStart by animateColorAsState(
+        if (active) Color(0xFF2A3D5C) else Color.Transparent, tween(160), label = "navStart"
+    )
+    val fillEnd by animateColorAsState(
+        if (active) Astrava.Elevated else Color.Transparent, tween(160), label = "navEnd"
+    )
     val container = Modifier.fillMaxWidth()
-        .heightIn(min = if (compact) 52.dp else Astrava.TouchTarget)
-        .clip(Astrava.ControlShape)
-        .background(fill)
-        .border(1.dp, if (active) Astrava.LineBright else Color.Transparent, Astrava.ControlShape)
+        .heightIn(min = if (compact) 48.dp else Astrava.TouchTarget)
+        .clip(Astrava.ItemShape)
+        .background(Brush.horizontalGradient(listOf(fillStart, fillEnd)))
+        .border(1.dp, if (active) Astrava.LineBright else Color.Transparent, Astrava.ItemShape)
         .selectable(selected = active, enabled = section.enabled, role = Role.Tab, onClick = onClick)
 
-    if (compact) {
-        Column(
-            container.padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-        ) {
-            Icon(section.icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
-            Text(section.shortTitle, color = content, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    Box(container, contentAlignment = Alignment.CenterStart) {
+        if (active) {
+            Box(Modifier.width(3.dp).height(26.dp).background(Astrava.SilverFill))
         }
-    } else {
-        Row(container.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.width(3.dp).height(18.dp).clip(Astrava.ControlShape)
-                    .background(if (active) Astrava.Silver else Color.Transparent)
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(section.icon, contentDescription = null, tint = content, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(
-                section.title,
-                modifier = Modifier.weight(1f),
-                color = content,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!section.enabled) {
-                Text("SOON", color = content, style = MaterialTheme.typography.labelSmall)
+        if (compact) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(section.icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+                Text(
+                    section.shortTitle,
+                    color = content,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(section.icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    section.title,
+                    modifier = Modifier.weight(1f),
+                    color = content,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!section.enabled) {
+                    Text("SOON", color = content, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
@@ -149,15 +225,16 @@ private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Bo
 @Composable
 internal fun TopBar(title: String, coreStatus: String, coreTone: Tone) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).astravaPanel()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text("ASTRAVA", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("  /  ", color = Astrava.LineBright, style = MaterialTheme.typography.labelSmall)
         Text(
-            title,
+            title.uppercase(),
             modifier = Modifier.weight(1f),
             color = Astrava.White,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

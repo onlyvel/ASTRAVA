@@ -20,6 +20,16 @@ jobs:
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: original
+            app: "31f3bc3eb1bea45454f8c4700c1579371ec9de78702d4c68e11619a17059e53d"
+          - name: previous
+            app: "e61f3f1c38be2f2f5f7b42a4495d60d6871df6b79fca49a2721056cf0dc7fc98"
+          - name: current
+            app: ""
     steps:
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256
@@ -27,7 +37,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
+
+      - name: Select the app version to capture
+        if: matrix.app != ''
+        run: |
+          rm -rf android
+          git checkout ${{ matrix.app }} -- android
 
       - uses: actions/setup-java@v4
         with:
@@ -73,6 +89,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           ram-size: 2048M
+          disk-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: python3 .github/ui-screenshots.py
@@ -80,6 +97,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-screenshots
+          name: ui-screenshots-${{ matrix.name }}
           path: screenshots/
           retention-days: 3

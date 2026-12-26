@@ -21,7 +21,7 @@ SECTIONS = {
     "launcher": ["Launcher"],
     "resources": ["Resource Manager", "Resource Library", "Resources"],
     "mods": ["Mod Manager", "Mods"],
-    "performance": ["Performance Center", "Performance", "Perf."],
+    "performance": ["Performance Center", "Performance", "Perf.", "Device"],
     "overlay": ["Overlay"],
     "mcp": ["MCP Connectors", "MCP"],
     "settings": ["Settings"],
@@ -137,8 +137,8 @@ def capture_all(prefix):
             shot(f"{prefix}-{index:02d}-{name}")
 
 
-def type_into(label, value):
-    if tap(label):
+def type_into(labels, value):
+    if tap(*labels):
         sh("input text " + value.replace(" ", "%s"))
         time.sleep(1)
 
@@ -148,8 +148,8 @@ def create_project(name, description, capture):
         return
     if capture:
         shot("flow-01-create-dialog")
-    type_into("Project name", name)
-    type_into("Description", description)
+    type_into(["Project name"], name)
+    type_into(["Description (optional)", "Description"], description)
     tap("CREATE", "Create", "Create project", rightmost=True)
     time.sleep(2)
 
@@ -173,7 +173,7 @@ def import_pack():
     make_pack()
     if not navigate(SECTIONS["resources"]):
         return
-    if not tap("IMPORT .MCPACK", "+ IMPORT .MCPACK", "Import pack", "Import .mcpack", rightmost=True):
+    if not tap("IMPORT PACK", "IMPORT .MCPACK", "+ IMPORT .MCPACK", rightmost=True):
         return
     time.sleep(3)
     if find(["midnight_test"], contains=True) is None:

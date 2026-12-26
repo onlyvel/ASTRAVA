@@ -3,8 +3,8 @@ package dev.astrava.app
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,21 +29,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal data class DashboardState(
     val coreStatus: String,
     val coreTone: Tone,
+    val coreVersion: String?,
     val minecraftInstalled: Boolean,
+    val minecraftVersion: String?,
     val launchNotice: Notice,
     val projectCount: Int?,
     val activeProjectName: String?,
@@ -50,181 +48,260 @@ internal data class DashboardState(
 )
 
 /**
- * Wide and tall screens show everything at once. Smaller landscape screens use
- * a two-column grid that scrolls, so nothing is clipped.
+ * The hero takes about half of the visible height and may grow with its
+ * content; the panels follow in a scrolling column, so nothing is ever clipped.
  */
 @Composable
 internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNavigate: (AstravaSection) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 880.dp && maxHeight >= 500.dp) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-                LaunchHero(state, onLaunch, Modifier.fillMaxWidth().weight(1f))
-                Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)
-                ) {
-                    val cell = Modifier.weight(1f).fillMaxHeight()
-                    MinecraftCard(state, cell)
-                    QuickActionsCard(onNavigate, cell)
-                    LibraryCard(state, cell)
-                    SystemCard(state, cell)
-                }
+        val heroHeight = (maxHeight * 0.52f).coerceIn(188.dp, 330.dp)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+        ) {
+            LaunchHero(state, onLaunch, heroHeight)
+            PanelRow {
+                QuickActions(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
+                MinecraftPanel(state, Modifier.weight(1f).fillMaxHeight())
             }
-        } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
-            ) {
-                LaunchHero(state, onLaunch, Modifier.fillMaxWidth().heightIn(min = 184.dp))
-                Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)
-                ) {
-                    QuickActionsCard(onNavigate, Modifier.weight(1f).fillMaxHeight())
-                    MinecraftCard(state, Modifier.weight(1f).fillMaxHeight())
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)
-                ) {
-                    LibraryCard(state, Modifier.weight(1f).fillMaxHeight())
-                    SystemCard(state, Modifier.weight(1f).fillMaxHeight())
-                }
+            PanelRow {
+                LibraryOverview(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
+                SystemPanel(state, Modifier.weight(1f).fillMaxHeight())
             }
         }
     }
 }
 
 @Composable
-private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, modifier: Modifier) {
+private fun PanelRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(Astrava.Gap),
+        content = content
+    )
+}
+
+@Composable
+private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp) {
     Column(
-        modifier.shadow(6.dp, Astrava.CardShape)
-            .clip(Astrava.CardShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF233249), Color(0xFF152035), Astrava.DeepNavy)))
-            .drawWithCache {
-                val glow = Brush.radialGradient(
-                    listOf(Astrava.Silver.copy(alpha = 0.14f), Color.Transparent),
-                    center = Offset(size.width * 0.82f, size.height * 0.1f),
-                    radius = size.width * 0.5f
-                )
-                val ridge = Path().apply {
-                    moveTo(0f, size.height * 0.82f)
-                    lineTo(size.width * 0.2f, size.height * 0.62f)
-                    lineTo(size.width * 0.34f, size.height * 0.74f)
-                    lineTo(size.width * 0.58f, size.height * 0.46f)
-                    lineTo(size.width * 0.74f, size.height * 0.68f)
-                    lineTo(size.width * 0.88f, size.height * 0.56f)
-                    lineTo(size.width, size.height * 0.7f)
-                    lineTo(size.width, size.height)
-                    lineTo(0f, size.height)
-                    close()
-                }
-                onDrawBehind {
-                    drawRect(glow)
-                    drawPath(ridge, Astrava.Midnight.copy(alpha = 0.35f))
-                }
-            }
-            .border(1.dp, Astrava.Edge, Astrava.CardShape)
+        Modifier.fillMaxWidth().heightIn(min = height)
+            .clip(Astrava.PanelShape)
+            .voxelScenery()
+            .border(1.dp, Astrava.Edge, Astrava.PanelShape)
             .padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AstravaEmblem(52.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("ASTRAVA CLIENT", color = Astrava.White, style = MaterialTheme.typography.headlineSmall)
-                Text("Minecraft Bedrock · Android launcher", color = Astrava.Silver, style = MaterialTheme.typography.bodyMedium)
+            Box(
+                Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.3f), Astrava.PanelShape).padding(6.dp)
+            ) {
+                AstravaEmblem(if (height >= 240.dp) 84.dp else 62.dp)
             }
-            Spacer(Modifier.width(Astrava.Gap))
-            StatusChip(
-                if (state.minecraftInstalled) "Minecraft installed" else "Minecraft not detected",
-                if (state.minecraftInstalled) Tone.SUCCESS else Tone.ERROR
-            )
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text("MINECRAFT BEDROCK LAUNCHER", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "ASTRAVA CLIENT",
+                    color = Astrava.White,
+                    style = if (height >= 240.dp) {
+                        MaterialTheme.typography.displaySmall
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+                StatusChip(
+                    when {
+                        !state.minecraftInstalled -> "Minecraft not detected"
+                        state.minecraftVersion != null -> "Minecraft ${state.minecraftVersion} installed"
+                        else -> "Minecraft installed"
+                    },
+                    if (state.minecraftInstalled) Tone.SUCCESS else Tone.ERROR
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            val idleWithoutGame = !state.minecraftInstalled && state.launchNotice.tone == Tone.NEUTRAL
             Text(
-                state.launchNotice.text,
-                modifier = Modifier.weight(1f),
-                color = if (state.launchNotice.tone == Tone.ERROR) Astrava.Danger else Astrava.Silver,
+                if (idleWithoutGame) "Install Minecraft Bedrock to start it from here." else state.launchNotice.text,
+                modifier = Modifier.weight(1f).padding(bottom = 4.dp),
+                color = if (state.launchNotice.tone == Tone.ERROR) Astrava.Danger else Astrava.White,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.width(14.dp))
-            PrimaryButton(
-                "LAUNCH MINECRAFT",
-                onLaunch,
-                modifier = Modifier.heightIn(min = 52.dp),
-                icon = AstravaIcons.Play,
-                busy = state.launchNotice.tone == Tone.PROGRESS
-            )
+            LaunchButton(busy = state.launchNotice.tone == Tone.PROGRESS, onClick = onLaunch)
         }
     }
 }
 
+/** The one primary action of the app: larger than any other control. */
 @Composable
-private fun MinecraftCard(state: DashboardState, modifier: Modifier) {
-    SectionCard("Minecraft status", modifier) {
-        DataRow(
-            "Game package",
-            if (state.minecraftInstalled) "Detected" else "Not found",
-            if (state.minecraftInstalled) Astrava.Success else Astrava.Danger
-        )
-        DataRow("Edition", "Bedrock")
-        DataRow("Game files", "Not modified")
-    }
-}
-
-@Composable
-private fun QuickActionsCard(onNavigate: (AstravaSection) -> Unit, modifier: Modifier) {
-    SectionCard("Quick actions", modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionTile("Projects", AstravaIcons.Projects, Modifier.weight(1f)) { onNavigate(AstravaSection.LAUNCHER) }
-            ActionTile("Resources", AstravaIcons.Resources, Modifier.weight(1f)) { onNavigate(AstravaSection.RESOURCES) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionTile("Performance", AstravaIcons.Performance, Modifier.weight(1f)) { onNavigate(AstravaSection.PERFORMANCE) }
-            ActionTile("Settings", AstravaIcons.Settings, Modifier.weight(1f)) { onNavigate(AstravaSection.SETTINGS) }
-        }
-    }
-}
-
-@Composable
-private fun ActionTile(title: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.heightIn(min = 56.dp)
-            .clip(Astrava.ItemShape)
-            .background(Astrava.Raised)
-            .border(1.dp, Astrava.Line, Astrava.ItemShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+private fun LaunchButton(busy: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.35f), Astrava.ButtonShape).padding(4.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(20.dp))
-        Text(title, color = Astrava.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Tappable(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = 56.dp).widthIn(min = 252.dp),
+            enabled = !busy,
+            shape = Astrava.ButtonShape,
+            fill = Astrava.SilverFill,
+            pressedFill = Astrava.SilverPressed,
+            borderColor = Astrava.White,
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(Astrava.TileShape).background(Astrava.Midnight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = Astrava.White, strokeWidth = 2.dp)
+                    } else {
+                        Icon(AstravaIcons.Play, contentDescription = null, tint = Astrava.White,
+                            modifier = Modifier.size(20.dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.padding(end = 8.dp)) {
+                    Text("LAUNCH MINECRAFT", color = Astrava.Midnight, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (busy) "Sending request…" else "Opens the installed game",
+                        color = Astrava.Elevated,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun LibraryCard(state: DashboardState, modifier: Modifier) {
-    SectionCard("Your library", modifier) {
-        DataRow("Projects", state.projectCount?.toString() ?: "Unavailable")
-        DataRow("Active project", state.activeProjectName ?: "None")
-        DataRow("Resource packs", state.resourceCount?.toString() ?: "Unavailable")
-        DataRow("Enabled packs", state.enabledResourceCount?.toString() ?: "Unavailable")
+private fun QuickActions(state: DashboardState, onNavigate: (AstravaSection) -> Unit, modifier: Modifier) {
+    SectionCard("Quick actions", modifier, AstravaIcons.Power) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionTile(
+                AstravaIcons.Projects, "Projects",
+                state.projectCount?.let { plural(it, "project") } ?: "Unavailable",
+                Modifier.weight(1f)
+            ) { onNavigate(AstravaSection.LAUNCHER) }
+            ActionTile(
+                AstravaIcons.Resources, "Resources",
+                state.resourceCount?.let { plural(it, "pack") } ?: "Unavailable",
+                Modifier.weight(1f)
+            ) { onNavigate(AstravaSection.RESOURCES) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionTile(
+                AstravaIcons.Performance, "Performance", "Device readout", Modifier.weight(1f)
+            ) { onNavigate(AstravaSection.PERFORMANCE) }
+            ActionTile(
+                AstravaIcons.Settings, "Settings", "App configuration", Modifier.weight(1f)
+            ) { onNavigate(AstravaSection.SETTINGS) }
+        }
+    }
+}
+
+private fun plural(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
+
+@Composable
+private fun ActionTile(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Tappable(onClick = onClick, modifier = modifier.heightIn(min = 58.dp)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, 38.dp)
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Astrava.White, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(detail, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.LineBright,
+                modifier = Modifier.size(16.dp))
+        }
     }
 }
 
 @Composable
-private fun SystemCard(state: DashboardState, modifier: Modifier) {
-    SectionCard("System information", modifier) {
-        DataRow("Device", Build.MODEL.ifBlank { "Android device" })
-        DataRow("Android", Build.VERSION.RELEASE ?: "Unknown")
+private fun MinecraftPanel(state: DashboardState, modifier: Modifier) {
+    SectionCard("Minecraft status", modifier, AstravaIcons.Cube) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(
+                if (state.minecraftInstalled) AstravaIcons.Check else AstravaIcons.Alert,
+                38.dp,
+                if (state.minecraftInstalled) Astrava.Success else Astrava.Danger
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    if (state.minecraftInstalled) "Ready to launch" else "Not installed",
+                    color = Astrava.White, style = MaterialTheme.typography.titleSmall
+                )
+                Text("Bedrock Edition", color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        DataRow("Version", state.minecraftVersion ?: "Not detected")
+        DataRow("Package", "com.mojang.minecraftpe")
+        DataRow("Game files", "Never modified")
+    }
+}
+
+@Composable
+private fun LibraryOverview(state: DashboardState, onNavigate: (AstravaSection) -> Unit, modifier: Modifier) {
+    SectionCard("Your library", modifier, AstravaIcons.Resources) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatBlock(state.projectCount?.toString() ?: "–", "Projects", Modifier.weight(1f))
+            StatBlock(state.resourceCount?.toString() ?: "–", "Resource packs", Modifier.weight(1f))
+            StatBlock(state.enabledResourceCount?.toString() ?: "–", "Enabled", Modifier.weight(1f))
+        }
+        Tappable(
+            onClick = { onNavigate(AstravaSection.LAUNCHER) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ACTIVE PROJECT", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(state.activeProjectName ?: "No session open", color = Astrava.White,
+                        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.Silver,
+                    modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemPanel(state: DashboardState, modifier: Modifier) {
+    SectionCard("System information", modifier, AstravaIcons.Memory) {
+        Text("DEVICE", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
+        DataRow("Model", Build.MODEL.ifBlank { "Android device" })
+        DataRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        Spacer(Modifier.height(2.dp))
+        Text("ASTRAVA", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
+        DataRow("Launcher", "v${BuildConfig.VERSION_NAME}")
         DataRow(
             "System Core",
-            state.coreStatus,
+            when (state.coreTone) {
+                Tone.SUCCESS -> state.coreVersion?.let { "v$it" } ?: "Ready"
+                Tone.PROGRESS -> "Connecting…"
+                else -> "Unavailable"
+            },
             if (state.coreTone == Tone.ERROR) Astrava.Danger else Astrava.White
         )
     }

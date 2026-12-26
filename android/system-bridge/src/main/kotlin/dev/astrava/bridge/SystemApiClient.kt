@@ -8,10 +8,10 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Kotlin-facing client for the versioned ASTRAVA System API.
+ * Kotlin-facing client for the versioned ASTRA System API.
  *
  * All JNI calls run on Dispatchers.IO. The database path is always resolved
- * from ASTRAVA's application context; callers cannot supply an external path.
+ * from ASTRA's application context; callers cannot supply an external path.
  */
 class SystemApiClient {
     @Volatile
@@ -26,13 +26,13 @@ class SystemApiClient {
 
         val databaseFile: File = appContext.getDatabasePath(DATABASE_NAME)
         val databaseDirectory = databaseFile.parentFile
-            ?: error("Unable to resolve ASTRAVA private database directory")
+            ?: error("Unable to resolve ASTRA private database directory")
         val expectedDirectory = appContext.getDatabasePath("_").parentFile
         check(databaseDirectory == expectedDirectory) {
-            "Database must remain inside ASTRAVA application storage"
+            "Database must remain inside ASTRA application storage"
         }
         check(databaseDirectory.exists() || databaseDirectory.mkdirs()) {
-            "Unable to create ASTRAVA private database directory"
+            "Unable to create ASTRA private database directory"
         }
 
         val result = JSONObject(NativeBridge.nativeInitialize(databaseFile.absolutePath))

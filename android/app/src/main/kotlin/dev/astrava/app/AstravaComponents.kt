@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -137,15 +140,26 @@ internal fun IconTile(icon: ImageVector, size: Dp = 40.dp, tint: Color = Astrava
     }
 }
 
-/** The official emblem, shown whole. Only the tile corners are chamfered. */
+/**
+ * The one in-app rendering of the official emblem: a framed midnight tile with
+ * the whole mark inset, so the tile's chamfered corners never touch it.
+ */
 @Composable
 internal fun AstravaEmblem(size: Dp, modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(id = R.drawable.ic_astrava_launcher),
-        contentDescription = "ASTRA",
-        modifier = modifier.size(size).clip(Astrava.TileShape)
+    Box(
+        modifier.size(size).clip(Astrava.TileShape)
+            .background(colorResource(R.color.astrava_midnight))
             .border(1.dp, Astrava.LineBright, Astrava.TileShape)
-    )
+            .padding(size * 0.08f),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_astra_emblem),
+            contentDescription = "ASTRA",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 // ---------------------------------------------------------------- controls

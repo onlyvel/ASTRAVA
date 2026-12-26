@@ -8,8 +8,8 @@
         android:name="dev.astrava.app.AstravaApplication"
         android:allowBackup="false"
         android:label="ASTRA"
-        android:icon="@drawable/ic_astrava_launcher"
-        android:roundIcon="@drawable/ic_astrava_launcher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Astrava"
         android:usesCleartextTraffic="false">

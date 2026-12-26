@@ -97,7 +97,7 @@ internal fun ModsScreen(behaviorPacks: Int?, onOpenResources: () -> Unit) {
         title = "Mod Manager",
         subtitle = "Manage gameplay modifications.",
         headline = "Mod management isn't available yet",
-        explanation = "ASTRAVA can't load or manage mods. Behaviour packs in .mcpack form can be " +
+        explanation = "ASTRA can't load or manage mods. Behaviour packs in .mcpack form can be " +
             "kept in the Resource Library.",
         facts = listOf(
             Fact("Mod loading", "Not implemented"),
@@ -118,7 +118,7 @@ internal fun OverlayScreen(onHome: () -> Unit) {
         title = "In-game Overlay",
         subtitle = "Controls shown on top of the game.",
         headline = "The overlay isn't available yet",
-        explanation = "Nothing is drawn over Minecraft. The game runs exactly as it does without ASTRAVA.",
+        explanation = "Nothing is drawn over Minecraft. The game runs exactly as it does without ASTRA.",
         facts = listOf(
             Fact("Overlay", "Not implemented"),
             Fact("Draw-over-apps permission", "Not requested"),
@@ -135,7 +135,7 @@ internal fun ConnectorsScreen(onAbout: () -> Unit) {
     UnavailableScreen(
         icon = AstravaIcons.Connectors,
         title = "MCP Connectors",
-        subtitle = "Connections between ASTRAVA and external tools.",
+        subtitle = "Connections between ASTRA and external tools.",
         headline = "No connectors configured",
         explanation = "Connector support isn't implemented, so there is nothing to add or sign in to.",
         facts = listOf(
@@ -153,7 +153,7 @@ internal fun ConnectorsScreen(onAbout: () -> Unit) {
 internal fun SettingsScreen() {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.Settings, "Settings", "How ASTRAVA is configured on this device.") {
+        PageHeader(AstravaIcons.Settings, "Settings", "How ASTRA is configured on this device.") {
             SecondaryButton("ANDROID APP INFO", {
                 val intent = Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -171,14 +171,14 @@ internal fun SettingsScreen() {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "These are built in. ASTRAVA has no adjustable preferences yet.",
+                "These are built in. ASTRA has no adjustable preferences yet.",
                 color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
             )
             SettingRow(AstravaIcons.Overlay, "Orientation", "The launcher always runs in landscape.", "Landscape")
             SettingRow(AstravaIcons.About, "Appearance", "Midnight navy with silver accents.", "Midnight")
             SettingRow(AstravaIcons.Storage, "Storage", "Projects and packs stay in app-private storage.", "Private")
-            SettingRow(AstravaIcons.Shield, "Backup", "Android backup is turned off for ASTRAVA data.", "Off")
-            SettingRow(AstravaIcons.Cube, "Minecraft data", "ASTRAVA never reads or writes game folders.", "Untouched")
+            SettingRow(AstravaIcons.Shield, "Backup", "Android backup is turned off for ASTRA data.", "Off")
+            SettingRow(AstravaIcons.Cube, "Minecraft data", "ASTRA never reads or writes game folders.", "Untouched")
         }
     }
 }
@@ -203,7 +203,7 @@ private fun SettingRow(icon: ImageVector, title: String, description: String, va
 @Composable
 internal fun AboutScreen(core: CoreInfo) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.About, "About ASTRAVA", "Build and component information.")
+        PageHeader(AstravaIcons.About, "About ASTRA", "Build and component information.")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -215,7 +215,7 @@ internal fun AboutScreen(core: CoreInfo) {
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                 ) {
                     AstravaEmblem(104.dp)
-                    Text("ASTRAVA", color = Astrava.White, style = MaterialTheme.typography.displaySmall)
+                    Text("ASTRA", color = Astrava.White, style = MaterialTheme.typography.displaySmall)
                     Text(
                         "Android-first Minecraft Bedrock launcher",
                         color = Astrava.TextSecondary, style = MaterialTheme.typography.bodyMedium
@@ -244,7 +244,7 @@ internal fun AboutScreen(core: CoreInfo) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Minecraft source code and assets are not included in ASTRAVA.",
+                "Minecraft source code and assets are not included in ASTRA.",
                 modifier = Modifier.width(520.dp),
                 color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
             )

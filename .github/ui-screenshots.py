@@ -258,7 +258,10 @@ def seed():
         if tap("RENAME", "Rename"):
             shot("flow-04-rename-dialog")
             tap("CANCEL", "Cancel")
-        if tap("DELETE", "Delete", rightmost=True):
+        # The open project's delete button is disabled, so use the lowest one.
+        deletes = [box for text, desc, box in nodes() if "delete" in (text.lower(), desc.lower())]
+        if deletes:
+            tap_box(max(deletes, key=lambda b: b[1]))
             shot("flow-05-delete-dialog")
             tap("CANCEL", "Cancel")
     import_pack()
@@ -285,6 +288,8 @@ def main():
     sh("settings put secure immersive_mode_confirmations confirmed")
     sh("settings put secure show_ime_with_hard_keyboard 0")
     sh("logcat -c")
+    # The slow emulator launcher can raise its own "isn't responding" dialog.
+    sh("settings put global hide_error_dialogs 1")
     target = os.environ.get("PROFILE", "phone-914x411")
     try:
         if target == "phone-empty":

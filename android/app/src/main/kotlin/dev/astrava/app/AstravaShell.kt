@@ -29,20 +29,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 internal enum class NavGroup(val label: String) { PLAY("PLAY"), TOOLS("TOOLS"), SYSTEM("SYSTEM") }
@@ -89,8 +95,10 @@ internal fun Modifier.astravaBackdrop(): Modifier = drawWithCache {
 @Composable
 internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (AstravaSection) -> Unit) {
     val scroll = rememberScrollState()
+    // The icon rail widens with large system text so its labels stay whole.
+    val textScale = LocalDensity.current.fontScale.coerceIn(1f, 1.2f)
     Column(
-        Modifier.width(if (compact) 78.dp else 214.dp).fillMaxHeight()
+        Modifier.width(if (compact) 78.dp * textScale else 214.dp).fillMaxHeight()
             .astravaPanel()
             .padding(horizontal = if (compact) 5.dp else 10.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -116,11 +124,21 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
         Spacer(Modifier.height(6.dp))
         Column(
             Modifier.weight(1f).fillMaxWidth()
-                // A soft fade over the cut-off edge shows the list continues.
+                // Soft fades over cut-off edges show that the list continues.
                 .drawWithContent {
                     drawContent()
+                    val fade = 28.dp.toPx()
+                    if (scroll.canScrollBackward) {
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(Astrava.Surface, Color.Transparent),
+                                startY = 0f,
+                                endY = fade
+                            ),
+                            size = Size(size.width, fade)
+                        )
+                    }
                     if (scroll.canScrollForward) {
-                        val fade = 28.dp.toPx()
                         drawRect(
                             Brush.verticalGradient(
                                 listOf(Color.Transparent, Astrava.Surface),
@@ -182,7 +200,16 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
 @Composable
 private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Boolean, onClick: () -> Unit) {
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(active) { if (active) requester.bringIntoView() }
+    var itemSize by remember { mutableStateOf(IntSize.Zero) }
+    // Scroll the selected item fully clear of the edge fades.
+    val clearance = with(LocalDensity.current) { 28.dp.toPx() }
+    LaunchedEffect(active, itemSize) {
+        if (active && itemSize != IntSize.Zero) {
+            requester.bringIntoView(
+                Rect(0f, -clearance, itemSize.width.toFloat(), itemSize.height + clearance)
+            )
+        }
+    }
     val content by animateColorAsState(
         when {
             active -> Astrava.White
@@ -199,6 +226,7 @@ private fun NavigationItem(section: AstravaSection, active: Boolean, compact: Bo
     )
     val container = Modifier.fillMaxWidth()
         .bringIntoViewRequester(requester)
+        .onSizeChanged { itemSize = it }
         .heightIn(min = if (compact) 48.dp else Astrava.TouchTarget)
         .clip(Astrava.ItemShape)
         .background(Brush.horizontalGradient(listOf(fillStart, fillEnd)))

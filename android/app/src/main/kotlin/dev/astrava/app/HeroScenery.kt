@@ -109,10 +109,12 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
         }
         drawRect(halo)
         drawRect(Color(0xFFE6EDF2), topLeft = moon, size = Size(moonSize, moonSize))
+        // A shaded edge and an irregular patch of craters keep it from reading as a die.
         val crater = Color(0xFFC1D3DB)
-        drawRect(crater, Offset(moon.x + block * 0.4f, moon.y + block * 0.5f), Size(block * 0.8f, block * 0.8f))
-        drawRect(crater, Offset(moon.x + block * 1.8f, moon.y + block * 1.7f), Size(block * 0.6f, block * 0.6f))
-        drawRect(crater, Offset(moon.x + block * 0.9f, moon.y + block * 2.2f), Size(block * 0.4f, block * 0.4f))
+        drawRect(crater, Offset(moon.x + moonSize - block * 0.45f, moon.y), Size(block * 0.45f, moonSize))
+        drawRect(crater, Offset(moon.x + block * 0.45f, moon.y + block * 0.55f), Size(block * 1.15f, block * 0.6f))
+        drawRect(crater, Offset(moon.x + block * 0.45f, moon.y + block * 1.15f), Size(block * 0.55f, block * 0.45f))
+        drawRect(crater, Offset(moon.x + block * 1.35f, moon.y + block * 2.05f), Size(block * 0.45f, block * 0.45f))
         drawPath(far, Color(0xFF364C70))
         drawPath(middle, Color(0xFF223454))
         drawPath(middleCaps, Astrava.Silver.copy(alpha = 0.14f))

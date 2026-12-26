@@ -55,7 +55,7 @@ internal fun ResourceManagerScreen(
     val importing = notice?.tone == Tone.PROGRESS
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.Resources, "Resource Library", "Packs kept in ASTRAVA's private storage.") {
+        PageHeader(AstravaIcons.Resources, "Resource Library", "Packs are stored privately in ASTRA, separate from Minecraft.") {
             IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh, enabled = loadState != LoadState.Loading)
             PrimaryButton("IMPORT PACK", onImport, icon = AstravaIcons.Import, busy = importing)
         }
@@ -108,7 +108,7 @@ private fun LibraryState(
         ) { SecondaryButton("TRY AGAIN", onRefresh, icon = AstravaIcons.Refresh) }
         LoadState.Ready -> StateView(
             "Your library is empty",
-            "Choose a .mcpack file. ASTRAVA checks its manifest and keeps a private copy.",
+            "Choose a .mcpack file. ASTRAVA checks its manifest and keeps a private ASTRA-only copy.",
             modifier, icon = AstravaIcons.Import
         ) { PrimaryButton("CHOOSE A PACK", onImport, icon = AstravaIcons.Import, busy = importing) }
     }
@@ -135,7 +135,9 @@ private fun SummaryPanel(resources: List<JSONObject>, modifier: Modifier) {
         DataRow("Format", ".mcpack")
         DataRow("Size limit", "512 MiB")
         DataRow("Manifest", "At archive root")
-        DataRow("Game folders", "Not modified")
+        DataRow("ASTRA storage", "Private"),
+        DataRow("Minecraft storage", "Separate"),
+        DataRow("Game folders", "Never modified")
     }
 }
 

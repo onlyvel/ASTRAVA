@@ -34,13 +34,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.astrava.platform.MinecraftIntegration
 
 internal data class DashboardState(
     val coreStatus: String,
     val coreTone: Tone,
     val coreVersion: String?,
-    val minecraftInstalled: Boolean,
-    val minecraftVersion: String?,
+    val minecraft: MinecraftIntegration.Status,
     val launchNotice: Notice,
     val projectCount: Int?,
     val activeProjectName: String?,
@@ -128,20 +128,18 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
                 )
                 Spacer(Modifier.height(6.dp))
                 StatusChip(
-                    when {
-                        !state.minecraftInstalled -> "Minecraft not detected"
-                        state.minecraftVersion != null -> "Minecraft ${state.minecraftVersion} installed"
-                        else -> "Minecraft installed"
-                    },
-                    if (state.minecraftInstalled) Tone.SUCCESS else Tone.ERROR
+                    listOfNotNull(state.minecraft.state.label(), state.minecraft.versionName).joinToString(" · "),
+                    state.minecraft.state.tone()
                 )
             }
         }
         Spacer(Modifier.height(14.dp))
-        val idleWithoutGame = !state.minecraftInstalled && state.launchNotice.tone == Tone.NEUTRAL
+        // While nothing has happened yet, say what is blocking the launch.
+        val idleBlocked = state.minecraft.state != MinecraftIntegration.State.CONNECTED &&
+            state.launchNotice.tone == Tone.NEUTRAL
         val message: @Composable (Modifier) -> Unit = { modifier ->
             Text(
-                if (idleWithoutGame) "Install Minecraft Bedrock to start it from here." else state.launchNotice.text,
+                if (idleBlocked) state.minecraft.detail else state.launchNotice.text,
                 modifier = modifier,
                 color = if (state.launchNotice.tone == Tone.ERROR) Astrava.Danger else Astrava.White,
                 style = MaterialTheme.typography.bodyMedium,
@@ -152,7 +150,7 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
         val action: @Composable () -> Unit = {
             LaunchButton(
                 busy = state.launchNotice.tone == Tone.PROGRESS,
-                installed = state.minecraftInstalled,
+                minecraft = state.minecraft,
                 onClick = onLaunch
             )
         }
@@ -173,7 +171,14 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
 
 /** The one primary action of the app: larger than any other control. */
 @Composable
-private fun LaunchButton(busy: Boolean, installed: Boolean, onClick: () -> Unit) {
+private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, onClick: () -> Unit) {
+    val connected = minecraft.state == MinecraftIntegration.State.CONNECTED
+    val (title, caption) = when {
+        connected -> "LAUNCH MINECRAFT" to "Opens the installed game"
+        minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> "GET MINECRAFT" to "Opens Google Play"
+        minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
+        else -> "CHECK AGAIN" to "Re-reads the installed game"
+    }
     Box(
         Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.35f), Astrava.ButtonShape).padding(4.dp)
     ) {
@@ -198,19 +203,22 @@ private fun LaunchButton(busy: Boolean, installed: Boolean, onClick: () -> Unit)
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(20.dp), color = Astrava.White, strokeWidth = 2.dp)
                     } else {
-                        Icon(AstravaIcons.Play, contentDescription = null, tint = Astrava.White,
+                        Icon(
+                            when {
+                                connected -> AstravaIcons.Play
+                                minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> AstravaIcons.External
+                                minecraft.disabled -> AstravaIcons.External
+                                else -> AstravaIcons.Refresh
+                            },
+                            contentDescription = null, tint = Astrava.White,
                             modifier = Modifier.size(20.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.padding(end = 8.dp)) {
-                    Text("LAUNCH MINECRAFT", color = Astrava.Midnight, style = MaterialTheme.typography.titleMedium)
+                    Text(title, color = Astrava.Midnight, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        when {
-                            busy -> "Sending request…"
-                            installed -> "Opens the installed game"
-                            else -> "Game not found on this device"
-                        },
+                        if (busy) "Sending request…" else caption,
                         color = Astrava.Elevated,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -274,27 +282,38 @@ private fun ActionTile(
 
 @Composable
 private fun MinecraftPanel(state: DashboardState, modifier: Modifier) {
-    SectionCard("Minecraft status", modifier, AstravaIcons.Cube) {
+    val minecraft = state.minecraft
+    val connected = minecraft.state == MinecraftIntegration.State.CONNECTED
+    SectionCard("Minecraft integration", modifier, AstravaIcons.Cube) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(
-                if (state.minecraftInstalled) AstravaIcons.Check else AstravaIcons.Alert,
+                if (connected) AstravaIcons.Check else AstravaIcons.Alert,
                 38.dp,
-                if (state.minecraftInstalled) Astrava.Success else Astrava.Danger
+                minecraft.state.tone().color()
             )
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(
-                    if (state.minecraftInstalled) "Ready to launch" else "Not installed",
-                    color = Astrava.White, style = MaterialTheme.typography.titleSmall
-                )
-                Text("Bedrock Edition", color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(minecraft.state.label(), color = Astrava.White, style = MaterialTheme.typography.titleSmall)
+                Text(minecraft.detail, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
-        DataRow("Version", state.minecraftVersion ?: "Not detected")
-        DataRow("Package", "com.mojang.minecraftpe")
+        DataRow("Version", minecraft.versionName ?: "Not detected")
+        DataRow("Architecture", minecraft.architecture ?: "Not reported")
+        DataRow("Send packs", if (minecraft.acceptsPacks) "Available" else "Not available")
+        DataRow("In-game client", "Not available")
         DataRow("Game files", "Never modified")
     }
 }
+
+private fun MinecraftIntegration.State.label(): String = when (this) {
+    MinecraftIntegration.State.CONNECTED -> "Connected"
+    MinecraftIntegration.State.NOT_INSTALLED -> "Not installed"
+    MinecraftIntegration.State.UNSUPPORTED -> "Unsupported"
+    MinecraftIntegration.State.ERROR -> "Error"
+}
+
+private fun MinecraftIntegration.State.tone(): Tone =
+    if (this == MinecraftIntegration.State.CONNECTED) Tone.SUCCESS else Tone.ERROR
 
 @Composable
 private fun LibraryOverview(state: DashboardState, onNavigate: (AstravaSection) -> Unit, modifier: Modifier) {

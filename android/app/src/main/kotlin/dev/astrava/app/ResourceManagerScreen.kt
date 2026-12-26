@@ -20,12 +20,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.astrava.platform.MinecraftIntegration
 import org.json.JSONObject
 
 /** How each resource kind reported by System Core is presented. */
@@ -50,9 +55,29 @@ internal fun ResourceManagerScreen(
     notice: Notice?,
     onDismissNotice: () -> Unit,
     onImport: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    minecraft: MinecraftIntegration.Status,
+    onOpenInMinecraft: (id: String) -> Unit,
+    onSaveCopy: (id: String, name: String) -> Unit
 ) {
     val importing = notice?.tone == Tone.PROGRESS
+    var transferId by rememberSaveable { mutableStateOf<String?>(null) }
+    val transfer = resources.firstOrNull { it.optString("id") == transferId }
+    if (transfer != null) {
+        TransferDialog(
+            name = transfer.optString("name", "Unnamed pack"),
+            minecraft = minecraft,
+            onOpen = {
+                transferId = null
+                onOpenInMinecraft(transfer.optString("id"))
+            },
+            onSave = {
+                transferId = null
+                onSaveCopy(transfer.optString("id"), transfer.optString("name"))
+            },
+            onDismiss = { transferId = null }
+        )
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
         PageHeader(AstravaIcons.Resources, "Resource Library", "Packs are stored privately in ASTRA, separate from Minecraft.") {
@@ -79,7 +104,9 @@ internal fun ResourceManagerScreen(
                         itemsIndexed(
                             resources,
                             key = { index, item -> item.optString("id").ifBlank { "pack-$index" } }
-                        ) { _, item -> PackRow(item) }
+                        ) { _, item ->
+                            PackRow(item, enabled = !importing) { transferId = item.optString("id") }
+                        }
                     }
                 }
                 if (twoPane) {
@@ -142,7 +169,38 @@ private fun SummaryPanel(resources: List<JSONObject>, modifier: Modifier) {
 }
 
 @Composable
-private fun PackRow(item: JSONObject) {
+private fun TransferDialog(
+    name: String,
+    minecraft: MinecraftIntegration.Status,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AstravaDialog(
+        title = "Use in Minecraft",
+        icon = AstravaIcons.External,
+        confirmLabel = "SEND TO MINECRAFT",
+        onConfirm = onOpen,
+        onDismiss = onDismiss,
+        confirmEnabled = minecraft.acceptsPacks
+    ) {
+        Text(name, color = Astrava.White, style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (minecraft.acceptsPacks) {
+                "Minecraft gets temporary read access to this one pack file and imports it itself. " +
+                    "ASTRA keeps its own copy and cannot see whether the import succeeds."
+            } else {
+                "Minecraft can't receive the file directly on this device. Save a copy, then open it " +
+                    "from your file manager."
+            },
+            color = Astrava.TextSecondary, style = MaterialTheme.typography.bodyMedium
+        )
+        SecondaryButton("SAVE A COPY…", onSave, icon = AstravaIcons.Import)
+    }
+}
+
+@Composable
+private fun PackRow(item: JSONObject, enabled: Boolean, onUse: () -> Unit) {
     val kind = PackKind.of(item)
     val version = item.optJSONArray("version")
     val versionText = if (version != null && version.length() >= 3) {
@@ -150,7 +208,7 @@ private fun PackRow(item: JSONObject) {
     } else {
         "Version unavailable"
     }
-    val enabled = item.optBoolean("enabled")
+    val isEnabled = item.optBoolean("enabled")
     val imported = item.optLong("imported_at_unix", 0L)
     val dependencies = item.optJSONArray("dependencies")?.length() ?: 0
     val details = buildList {
@@ -177,6 +235,8 @@ private fun PackRow(item: JSONObject) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        StatusChip(if (enabled) "Enabled" else "Disabled", if (enabled) Tone.SUCCESS else Tone.NEUTRAL)
+        StatusChip(if (isEnabled) "Enabled" else "Disabled", if (isEnabled) Tone.SUCCESS else Tone.NEUTRAL)
+        Spacer(Modifier.width(8.dp))
+        IconAction(AstravaIcons.External, "Use in Minecraft", onUse, enabled = enabled)
     }
 }

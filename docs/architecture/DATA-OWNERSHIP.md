@@ -23,7 +23,9 @@ Minecraft Bedrock remains separately installed and owns its own app data. ASTRA 
 
 ## Explicit resource transfer
 
-Importing a `.mcpack` into ASTRA means only that a private ASTRA copy and metadata record have been created. It does not install the pack into Minecraft. If a supported transfer workflow is added later, it must be a distinct, clearly labelled user action with confirmation and a result state. The transfer must use an Android/Minecraft-supported import or share mechanism and must not bypass Android sandbox protections.
+Importing a `.mcpack` into ASTRA means only that a private ASTRA copy and metadata record have been created. It does not install the pack into Minecraft.
+
+Transfer is a separate action the user starts and confirms from the Resource Library. It either grants Minecraft temporary read access to that one archive through a `FileProvider` (limited to `filesDir/resources/imports`), or writes a copy to a location picked with the system document picker. ASTRA reports only that the file was handed over or saved, never that Minecraft imported it. No route bypasses Android sandbox protections.
 
 ## Online synchronization
 

@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
 import android.view.Display
-import dev.astrava.platform.MinecraftLaunchManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,14 +58,6 @@ internal fun readDeviceSnapshot(context: Context): DeviceSnapshot {
         thermal = thermal,
         powerSaving = power.isPowerSaveMode
     )
-}
-
-/** Version name of the installed game, or null when it is not visible. */
-@Suppress("DEPRECATION")
-internal fun minecraftVersionName(context: Context): String? = try {
-    context.packageManager.getPackageInfo(MinecraftLaunchManager.MINECRAFT_PACKAGE, 0).versionName
-} catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-    null
 }
 
 internal fun formatBytes(bytes: Long): String {

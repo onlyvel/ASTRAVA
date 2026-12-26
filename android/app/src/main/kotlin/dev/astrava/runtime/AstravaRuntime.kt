@@ -55,13 +55,6 @@ class AstravaRuntime(context: Context) {
     }
 
     /**
-     * Reports whether Android can see the official Minecraft Bedrock package.
-     * This does not inspect Minecraft's files or application data.
-     */
-    fun isMinecraftInstalled(): Boolean =
-        MinecraftLaunchManager.isInstalled(appContext)
-
-    /**
      * Opens Minecraft only when explicitly called by the host UI.
      * A Launched result confirms Android accepted the launch request; it does
      * not confirm that the game finished loading.

@@ -1,5 +1,6 @@
 package dev.astrava.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,16 +29,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import dev.astrava.platform.MinecraftIntegration
 import dev.astrava.platform.MinecraftLaunchManager
+import dev.astrava.platform.PackTransfer
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     private var coreStatus by mutableStateOf("Connecting to System Core…")
     private var coreTone by mutableStateOf(Tone.PROGRESS)
     private var coreInfo by mutableStateOf(CoreInfo(null, null, null))
-    private var minecraftInstalled by mutableStateOf(false)
-    private var minecraftVersion by mutableStateOf<String?>(null)
+    private var minecraft by mutableStateOf(
+        MinecraftIntegration.Status(MinecraftIntegration.State.NOT_INSTALLED, "Checking for Minecraft…")
+    )
     private var launchNotice by mutableStateOf(Notice("Ready when you are.", Tone.NEUTRAL))
     private var resourceItems by mutableStateOf<List<JSONObject>>(emptyList())
     private var resourceLoadState by mutableStateOf<LoadState>(LoadState.Loading)
@@ -69,9 +74,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            var exportId by rememberSaveable { mutableStateOf<String?>(null) }
+            val packSaver = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/octet-stream")
+            ) { uri ->
+                val id = exportId
+                exportId = null
+                if (uri != null && id != null) lifecycleScope.launch { savePackCopy(id, uri) }
+            }
             AstravaTheme {
                 AstravaShell(
-                    onImportResource = { resourcePicker.launch(arrayOf("*/*")) }
+                    onImportResource = { resourcePicker.launch(arrayOf("*/*")) },
+                    onSavePack = { id, name ->
+                        exportId = id
+                        packSaver.launch(PackTransfer.suggestedName(name))
+                    }
                 )
             }
         }
@@ -103,8 +120,7 @@ class MainActivity : ComponentActivity() {
     /** Re-read on every resume, so installing or updating the game is reflected. */
     override fun onResume() {
         super.onResume()
-        minecraftInstalled = (application as AstravaApplication).runtime.isMinecraftInstalled()
-        minecraftVersion = minecraftVersionName(this)
+        refreshMinecraftStatus()
     }
 
     private fun onCoreFailure(message: String) {
@@ -215,6 +231,59 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshMinecraftStatus() {
+        minecraft = MinecraftIntegration.inspect(this)
+    }
+
+    /** The hero button: launches, or takes the user to whatever is blocking the launch. */
+    private fun onLaunchAction() {
+        refreshMinecraftStatus()
+        val status = minecraft
+        when {
+            status.state == MinecraftIntegration.State.CONNECTED -> launchMinecraft()
+            status.state == MinecraftIntegration.State.NOT_INSTALLED -> {
+                if (!MinecraftIntegration.openStorePage(this)) {
+                    launchNotice = Notice("No store or browser can open the Minecraft page.", Tone.ERROR)
+                }
+            }
+            status.disabled -> {
+                if (!MinecraftIntegration.openAppSettings(this)) {
+                    launchNotice = Notice("Enable Minecraft in Android settings.", Tone.ERROR)
+                }
+            }
+            else -> launchNotice = Notice(status.detail, Tone.ERROR)
+        }
+    }
+
+    private fun openPackInMinecraft(id: String) {
+        val archive = PackTransfer.archiveFor(this, id)
+        resourceNotice = when {
+            archive == null -> Notice("ASTRA no longer has the file for this pack. Import it again.", Tone.ERROR)
+            PackTransfer.openInMinecraft(this, archive) -> Notice(
+                "Pack file sent to Minecraft. Check the game for the result; ASTRA cannot see it.",
+                Tone.NEUTRAL
+            )
+            else -> Notice("Minecraft did not accept the file. Use Save a copy instead.", Tone.ERROR)
+        }
+    }
+
+    private suspend fun savePackCopy(id: String, destination: Uri) {
+        val archive = PackTransfer.archiveFor(this, id)
+        if (archive == null) {
+            resourceNotice = Notice("ASTRA no longer has the file for this pack. Import it again.", Tone.ERROR)
+            return
+        }
+        resourceNotice = Notice("Saving a copy…", Tone.PROGRESS)
+        resourceNotice = try {
+            PackTransfer.saveCopy(applicationContext, archive, destination)
+            Notice("Copy saved. Open it with Minecraft from your file manager to import it.", Tone.SUCCESS)
+        } catch (error: IOException) {
+            Notice(error.message ?: "Unable to save the copy.", Tone.ERROR)
+        } catch (error: SecurityException) {
+            Notice(error.message ?: "Android denied access to that location.", Tone.ERROR)
+        }
+    }
+
     private fun launchMinecraft() {
         lifecycleScope.launch {
             launchNotice = Notice("Sending launch request…", Tone.PROGRESS)
@@ -236,7 +305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AstravaShell(onImportResource: () -> Unit) {
+    private fun AstravaShell(onImportResource: () -> Unit, onSavePack: (String, String) -> Unit) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
         BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop().safeDrawingPadding()) {
             val compact = maxWidth < 840.dp || maxHeight < 480.dp
@@ -257,7 +326,7 @@ class MainActivity : ComponentActivity() {
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) },
                         label = "section"
                     ) { section ->
-                        SectionContent(section, onImportResource) { selected = it }
+                        SectionContent(section, onImportResource, onSavePack) { selected = it }
                     }
                 }
             }
@@ -268,10 +337,11 @@ class MainActivity : ComponentActivity() {
     private fun SectionContent(
         section: AstravaSection,
         onImportResource: () -> Unit,
+        onSavePack: (String, String) -> Unit,
         onNavigate: (AstravaSection) -> Unit
     ) {
         when (section) {
-            AstravaSection.HOME -> HomeDashboard(dashboardState(), onLaunch = { launchMinecraft() }, onNavigate = onNavigate)
+            AstravaSection.HOME -> HomeDashboard(dashboardState(), onLaunch = { onLaunchAction() }, onNavigate = onNavigate)
             AstravaSection.LAUNCHER -> ProjectManagerScreen(
                 projects = projectItems,
                 activeProjectId = activeProjectId,
@@ -294,6 +364,9 @@ class MainActivity : ComponentActivity() {
                 notice = resourceNotice,
                 onDismissNotice = { resourceNotice = null },
                 onImport = onImportResource,
+                minecraft = minecraft,
+                onOpenInMinecraft = { id -> openPackInMinecraft(id) },
+                onSaveCopy = onSavePack,
                 onRefresh = {
                     if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
                     lifecycleScope.launch { refreshResourceLibrary() }
@@ -320,8 +393,7 @@ class MainActivity : ComponentActivity() {
             coreStatus = coreStatus,
             coreTone = coreTone,
             coreVersion = coreInfo.version,
-            minecraftInstalled = minecraftInstalled,
-            minecraftVersion = minecraftVersion,
+            minecraft = minecraft,
             launchNotice = launchNotice,
             projectCount = projectItems.size.takeIf { projectsKnown },
             activeProjectName = projectItems.firstOrNull { it.optString("id") == activeProjectId }?.optString("name"),

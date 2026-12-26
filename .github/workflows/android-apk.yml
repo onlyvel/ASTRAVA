@@ -76,13 +76,28 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 
+      - name: Validate APK package and signature
+        env:
+          APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          unzip -t "$APK_PATH"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/aapt"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_PATH"
+          "$BUILD_TOOLS/aapt" dump badging "$APK_PATH" | tee /tmp/apk-badging.txt
+          grep -F "package: name='dev.astrava.launcher'" /tmp/apk-badging.txt
+          sha256sum "$APK_PATH"
+          stat -c 'APK size: %s bytes' "$APK_PATH"
+
       - name: Publish APK to GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
         run: |
-          test -f "$APK_PATH"
           if gh release view astrava-dev >/dev/null 2>&1; then
             gh release upload astrava-dev "$APK_PATH" --clobber
           else

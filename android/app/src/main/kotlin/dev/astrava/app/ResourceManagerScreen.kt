@@ -232,7 +232,7 @@ private fun PackRow(item: JSONObject, enabled: Boolean, onUse: () -> Unit) {
             )
             Text(kind.label.uppercase(), color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
             Text(details, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         StatusChip(if (isEnabled) "Enabled" else "Disabled", if (isEnabled) Tone.SUCCESS else Tone.NEUTRAL)

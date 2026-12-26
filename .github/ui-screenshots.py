@@ -283,79 +283,44 @@ def restart():
     start("small-800x360")
 
 
+def clear_dialogs():
+    """The emulator's own launcher sometimes reports that it is not responding."""
+    for _ in range(6):
+        if not tap("Wait"):
+            return
+        time.sleep(8)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    build_stub()
     install(APK)
-    sh("settings put secure immersive_mode_confirmations confirmed")
-    sh("settings put secure show_ime_with_hard_keyboard 0")
-    sh("settings put global hide_error_dialogs 1")
-    sh("logcat -c")
+    time.sleep(60)
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(10)
+    clear_dialogs()
     try:
-        restart()
-        shot("01-home-not-installed")
-        # Splash: capture while the process is still cold-starting.
-        sh("am force-stop dev.astrava.launcher")
-        sh(f"am start -n {ACTIVITY}")
-        time.sleep(0.7)
-        shot("02-splash")
-        time.sleep(6)
-        sh("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:dev.astrava.launcher")
-        time.sleep(5)
-        shot("03-app-info-icon")
-        sh("input keyevent KEYCODE_HOME")
-        time.sleep(3)
-        sh("input swipe 360 1200 360 200 200")
-        time.sleep(3)
-        shot("04-app-drawer")
-
-        install("stub/stub.apk")
-        restart()
-        shot("05-home-connected")
-        swipe(0.6, 0.85, 0.25)
-        shot("06-home-panel")
-        if navigate(SECTIONS["about"]):
-            shot("07-about")
-
-        make_pack()
-        navigate(SECTIONS["resources"])
-        if tap("IMPORT PACK", "CHOOSE A PACK", rightmost=True):
+        for attempt, delay in enumerate((0.0, 0.3, 0.8), start=1):
+            sh("am force-stop dev.astrava.launcher")
+            sh("input keyevent KEYCODE_HOME")
             time.sleep(3)
-            if find(["midnight_test"], contains=True) is None:
-                tap("Show roots")
-                tap("Downloads", "Download")
-                time.sleep(2)
-            if not tap("midnight_test", contains=True):
-                shot("08-picker-problem")
-                sh("input keyevent 4")
-            time.sleep(4)
-        shot("09-library")
-        if tap("Use in Minecraft"):
-            shot("10-transfer-dialog")
-            if tap("SEND TO MINECRAFT"):
-                time.sleep(5)
-                log("TOP after send: " + top())
-                shot("11-stub-received")
-                sh("input keyevent 4")
-                time.sleep(3)
-                shot("12-after-send")
-        if tap("Use in Minecraft"):
-            if tap("SAVE A COPY…", "SAVE A COPY", contains=True):
-                time.sleep(3)
-                shot("13-save-picker")
-                tap("SAVE", "Save")
-                time.sleep(4)
-                shot("14-saved")
-                log("DOWNLOADS: " + sh("ls -l /sdcard/Download /sdcard/Documents 2>&1"))
-        if navigate(["Home"]):
-            swipe(0.6, 0.3, 0.9)
-            if tap("LAUNCH MINECRAFT", contains=True):
-                time.sleep(4)
-                log("TOP after launch: " + top())
+            sh(f"am start -n {ACTIVITY}")
+            time.sleep(delay)
+            shot(f"splash-{attempt}")
+            time.sleep(6)
+        sh("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:dev.astrava.launcher")
+        time.sleep(8)
+        clear_dialogs()
+        shot("app-info-icon")
+        sh("input keyevent KEYCODE_HOME")
+        time.sleep(5)
+        clear_dialogs()
+        sh("input swipe 540 1900 540 300 300")
+        time.sleep(5)
+        clear_dialogs()
+        shot("app-drawer")
     except Exception:
         log(traceback.format_exc())
-    log("STUB LOG: " + sh("logcat -d -s ASTRASTUB:I"))
-    log("CRASHES: " + sh("logcat -d -b crash")[-4000:])
+    log("CRASHES: " + sh("logcat -d -b crash")[-3000:])
     emit_images()
 
 

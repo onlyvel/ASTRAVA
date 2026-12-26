@@ -186,6 +186,24 @@ def log_bounds(name):
     log(f"BOUNDS {name}: " + "; ".join(f"{t or d}={list(b)}" for t, d, b in nodes() if t or d))
 
 
+def diagnose_overlay():
+    """Same page by three routes; only a redraw artefact would differ between them."""
+    start("small-800x360")
+    navigate(SECTIONS["overlay"])
+    shot("diag-1-overlay-first")
+    navigate(SECTIONS["performance"])
+    navigate(SECTIONS["overlay"])
+    shot("diag-2-overlay-after-performance")
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    sh(f"am start -W -n {ACTIVITY}")
+    time.sleep(5)
+    shot("diag-3-overlay-after-resume")
+    navigate(SECTIONS["mods"])
+    navigate(SECTIONS["overlay"])
+    shot("diag-4-overlay-after-mods")
+
+
 def idle_cpu():
     """A redraw loop would keep the app busy while nobody is touching it."""
     pid = sh("pidof dev.astrava.launcher").strip()
@@ -300,7 +318,9 @@ def main():
     sh("settings put global hide_error_dialogs 1")
     target = os.environ.get("PROFILE", "phone-914x411")
     try:
-        if target == "phone-empty":
+        if target == "diagnose":
+            diagnose_overlay()
+        elif target == "phone-empty":
             start("phone-914x411")
             capture_all("empty-phone")
         else:

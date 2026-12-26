@@ -110,7 +110,7 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
                 AstravaEmblem(44.dp)
                 Spacer(Modifier.width(11.dp))
                 Column {
-                    Text("ASTRAVA", color = Astrava.White, style = MaterialTheme.typography.titleLarge)
+                    Text("ASTRA", color = Astrava.White, style = MaterialTheme.typography.titleLarge)
                     Text("LAUNCHER", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -281,7 +281,7 @@ internal fun TopBar(title: String, coreStatus: String, coreTone: Tone) {
         Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("ASTRAVA", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Text("ASTRA", color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
         Text("  /  ", color = Astrava.LineBright, style = MaterialTheme.typography.labelSmall)
         Text(
             title.uppercase(),

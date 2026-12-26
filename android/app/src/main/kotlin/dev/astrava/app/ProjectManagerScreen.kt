@@ -59,7 +59,7 @@ internal fun ProjectManagerScreen(
     val active = projects.firstOrNull { it.optString("id") == activeProjectId }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.Projects, "Project Workspace", "Local ASTRAVA project records and sessions.") {
+        PageHeader(AstravaIcons.Projects, "Project Workspace", "Local ASTRA project records and sessions.") {
             IconAction(AstravaIcons.Refresh, "Refresh projects", onRefresh, enabled = !loading)
             PrimaryButton("NEW PROJECT", { showCreate = true }, icon = AstravaIcons.Add)
         }
@@ -170,7 +170,7 @@ internal fun ProjectManagerScreen(
             onDismiss = { pendingDelete = null }
         ) {
             Text(
-                "“${project.optString("name")}” will be removed from the ASTRAVA project library. " +
+                "“${project.optString("name")}” will be removed from the ASTRA project library. " +
                     "This cannot be undone.",
                 color = Astrava.TextSecondary,
                 style = MaterialTheme.typography.bodyLarge

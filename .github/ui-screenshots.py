@@ -1,0 +1,240 @@
+"""Temporary UI review harness: drives the debug APK on an emulator."""
+import json
+import os
+import re
+import subprocess
+import time
+import traceback
+import xml.etree.ElementTree as ET
+import zipfile
+
+OUT = "screenshots"
+APK = "android/app/build/outputs/apk/debug/app-debug.apk"
+ACTIVITY = "dev.astrava.launcher/dev.astrava.app.MainActivity"
+# Natural (portrait) size and density. The app itself forces landscape.
+PROFILES = {
+    "small-800x360": (720, 1600, 320),
+    "phone-914x411": (1080, 2400, 420),
+    "tablet-1280x800": (1600, 2560, 320),
+}
+SECTIONS = {
+    "launcher": ["Launcher"],
+    "resources": ["Resource Manager", "Resource Library", "Resources"],
+    "mods": ["Mod Manager", "Mods"],
+    "performance": ["Performance Center", "Performance", "Perf."],
+    "overlay": ["Overlay"],
+    "mcp": ["MCP Connectors", "MCP"],
+    "settings": ["Settings"],
+    "about": ["About ASTRAVA", "About"],
+}
+log_lines = []
+
+
+def log(message):
+    print(message, flush=True)
+    log_lines.append(message)
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], capture_output=True, timeout=180)
+
+
+def sh(command):
+    return adb("shell", command).stdout.decode(errors="replace")
+
+
+def shot(name):
+    with open(f"{OUT}/{name}.png", "wb") as handle:
+        handle.write(adb("exec-out", "screencap", "-p").stdout)
+    log(f"shot {name}")
+
+
+def nodes():
+    for _ in range(5):
+        sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        xml = sh("cat /sdcard/ui.xml")
+        if "<hierarchy" in xml:
+            found = []
+            for element in ET.fromstring(xml[xml.index("<hierarchy"):]).iter("node"):
+                box = [int(v) for v in re.findall(r"\d+", element.get("bounds", ""))]
+                if len(box) == 4:
+                    found.append((element.get("text", ""), element.get("content-desc", ""), box))
+            return found
+        time.sleep(1)
+    return []
+
+
+def find(labels, rightmost=False, contains=False):
+    tree = nodes()
+    for label in labels:
+        hits = [
+            box for text, desc, box in tree
+            if (label.lower() in (text + " " + desc).lower() if contains
+                else label.lower() in (text.lower(), desc.lower()))
+        ]
+        if hits:
+            hits.sort(key=lambda b: b[0], reverse=rightmost)
+            return hits[0]
+    return None
+
+
+def tap_box(box):
+    sh(f"input tap {(box[0] + box[2]) // 2} {(box[1] + box[3]) // 2}")
+    time.sleep(1.5)
+
+
+def tap(*labels, **options):
+    box = find(labels, **options)
+    if box is None:
+        log(f"not found: {labels}")
+        return False
+    tap_box(box)
+    return True
+
+
+def screen():
+    data = adb("exec-out", "screencap", "-p").stdout
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def swipe(x_fraction, from_y, to_y):
+    width, height = screen()
+    x = int(width * x_fraction)
+    sh(f"input swipe {x} {int(height * from_y)} {x} {int(height * to_y)} 350")
+    time.sleep(1.2)
+
+
+def navigate(labels):
+    """Sidebar items are left of everything else; scroll the sidebar if needed."""
+    width, _ = screen()
+    for attempt in range(3):
+        box = find(labels)
+        if box and box[0] < width * 0.22:
+            tap_box(box)
+            return True
+        swipe(0.05, 0.8 if attempt == 0 else 0.35, 0.35 if attempt == 0 else 0.85)
+    log(f"navigation failed: {labels}")
+    return False
+
+
+def start(profile):
+    width, height, density = PROFILES[profile]
+    sh(f"wm size {width}x{height}")
+    sh(f"wm density {density}")
+    time.sleep(2)
+    sh("am force-stop dev.astrava.launcher")
+    sh(f"am start -W -n {ACTIVITY}")
+    time.sleep(8)
+
+
+def capture_all(prefix):
+    shot(f"{prefix}-01-home")
+    swipe(0.6, 0.85, 0.25)
+    shot(f"{prefix}-02-home-scrolled")
+    swipe(0.6, 0.3, 0.9)
+    for index, (name, labels) in enumerate(SECTIONS.items(), start=3):
+        if navigate(labels):
+            shot(f"{prefix}-{index:02d}-{name}")
+
+
+def type_into(label, value):
+    if tap(label):
+        sh("input text " + value.replace(" ", "%s"))
+        time.sleep(1)
+
+
+def create_project(name, description, capture):
+    if not tap("NEW PROJECT", "+ NEW PROJECT", "New project", rightmost=True):
+        return
+    if capture:
+        shot("flow-01-create-dialog")
+    type_into("Project name", name)
+    type_into("Description", description)
+    tap("CREATE", "Create", "Create project", rightmost=True)
+    time.sleep(2)
+
+
+def make_pack():
+    manifest = {
+        "format_version": 2,
+        "header": {"name": "Midnight Test Pack", "description": "UI review fixture",
+                   "uuid": "3f0c5a1e-7a52-4b8e-9d0f-1c2b3a4d5e6f", "version": [1, 2, 0]},
+        "modules": [{"type": "resources", "uuid": "8b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+                     "version": [1, 2, 0]}],
+    }
+    with zipfile.ZipFile("midnight_test.mcpack", "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+    adb("push", "midnight_test.mcpack", "/sdcard/Download/midnight_test.mcpack")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE "
+       "-d file:///sdcard/Download/midnight_test.mcpack")
+
+
+def import_pack():
+    make_pack()
+    if not navigate(SECTIONS["resources"]):
+        return
+    if not tap("IMPORT .MCPACK", "+ IMPORT .MCPACK", "Import pack", "Import .mcpack", rightmost=True):
+        return
+    time.sleep(3)
+    if find(["midnight_test"], contains=True) is None:
+        tap("Show roots")
+        tap("Downloads", "Download")
+        time.sleep(2)
+    shot("flow-06-picker")
+    if not tap("midnight_test", contains=True):
+        sh("input keyevent 4")
+    time.sleep(4)
+    shot("flow-07-imported")
+
+
+def seed():
+    if navigate(SECTIONS["launcher"]):
+        create_project("Sky Village", "Survival island resource workspace", True)
+        create_project("Redstone Lab", "Testing contraptions and behaviour packs", False)
+        shot("flow-02-projects")
+        if tap("OPEN", "Open"):
+            shot("flow-03-session-open")
+        if tap("RENAME", "Rename"):
+            shot("flow-04-rename-dialog")
+            tap("CANCEL", "Cancel")
+        if tap("DELETE", "Delete", rightmost=True):
+            shot("flow-05-delete-dialog")
+            tap("CANCEL", "Cancel")
+    import_pack()
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    result = adb("install", "-r", APK)
+    log(result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace"))
+    sh("settings put secure immersive_mode_confirmations confirmed")
+    sh("settings put secure show_ime_with_hard_keyboard 0")
+    sh("logcat -c")
+    try:
+        start("phone-914x411")
+        capture_all("empty-phone")
+        start("phone-914x411")
+        seed()
+        for profile in PROFILES:
+            start(profile)
+            capture_all(profile)
+        start("small-800x360")
+        sh("settings put system font_scale 1.3")
+        time.sleep(3)
+        start("small-800x360")
+        shot("largefont-01-home")
+        if navigate(SECTIONS["launcher"]):
+            shot("largefont-03-launcher")
+    except Exception:
+        log(traceback.format_exc())
+    crash = sh("logcat -d -b crash")
+    with open(f"{OUT}/crash.txt", "w") as handle:
+        handle.write(crash)
+    with open(f"{OUT}/run.log", "w") as handle:
+        handle.write("\n".join(log_lines))
+    if "dev.astrava" in crash:
+        print(crash)
+        raise SystemExit("The app crashed during the review run")
+
+
+main()

@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Single source of truth for ASTRAVA colors, gradients, shapes and type.
+ * Single source of truth for ASTRA colors, gradients, shapes and type.
  * Corners are chamfered to echo the angular geometry of the emblem.
  */
 internal object Astrava {

@@ -1,30 +1,35 @@
 # Data Ownership and Persistence
 
-## Local SQLite
+## ASTRA private storage
 
-SQLite is the source of truth for device-local launcher data:
-- app preferences and selected interface mode
-- resource and world metadata indexes
-- profile definitions and HUD configuration
-- operation history and backup metadata
-- pending synchronization operations
+ASTRA owns its app-private Android storage. It is separate from the official Minecraft Bedrock application's sandbox.
 
-## Supabase
+ASTRA stores:
+- local project records and session metadata
+- resource-pack metadata in its private SQLite database
+- imported `.mcpack` archive copies under `filesDir/resources/imports`
+- a private archive index that maps resource IDs to ASTRA-owned archive files
+- app settings, profiles, and operation metadata
 
-Supabase stores account and shared online data:
-- authentication identity
-- friend relationships and requests
-- private/group chat records and delivery metadata
-- creator profiles and repository metadata
-- update catalog metadata
-- references to package objects in Storage
+The Android document picker grants access only to a user-selected source document. ASTRA copies the selected archive into its own private directory and does not retain permission to browse unrelated documents.
 
-## Sync behavior
+## Minecraft storage
 
-- Local features must remain usable without network access.
-- Queue eligible changes for later synchronization.
+Minecraft Bedrock remains separately installed and owns its own app data. ASTRA must not:
+- enumerate Minecraft's private directories
+- read or modify Minecraft worlds, packs, settings, or databases
+- silently copy ASTRA resources into Minecraft
+- claim that an ASTRA-imported pack is active in Minecraft
+
+## Explicit resource transfer
+
+Importing a `.mcpack` into ASTRA means only that a private ASTRA copy and metadata record have been created. It does not install the pack into Minecraft. If a supported transfer workflow is added later, it must be a distinct, clearly labelled user action with confirmation and a result state. The transfer must use an Android/Minecraft-supported import or share mechanism and must not bypass Android sandbox protections.
+
+## Online synchronization
+
+- Local features should remain usable without network access.
+- Do not upload worlds, packs, or personal files without clear user action and consent.
 - Resolve conflicts explicitly; do not silently overwrite user-authored files.
-- Do not upload worlds, packs or personal files without clear user action and consent.
 
 ## Credentials
 

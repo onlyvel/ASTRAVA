@@ -142,7 +142,7 @@ internal fun IconTile(icon: ImageVector, size: Dp = 40.dp, tint: Color = Astrava
 internal fun AstravaEmblem(size: Dp, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(id = R.drawable.ic_astrava_launcher),
-        contentDescription = "ASTRAVA",
+        contentDescription = "ASTRA",
         modifier = modifier.size(size).clip(Astrava.TileShape)
             .border(1.dp, Astrava.LineBright, Astrava.TileShape)
     )

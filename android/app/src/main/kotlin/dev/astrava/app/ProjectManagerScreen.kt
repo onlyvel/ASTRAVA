@@ -172,6 +172,7 @@ internal fun ProjectManagerScreen(
             Text(
                 "“${project.optString("name")}” will be removed from the ASTRAVA project library. " +
                     "This cannot be undone.",
+                color = Astrava.TextSecondary,
                 style = MaterialTheme.typography.bodyLarge
             )
         }

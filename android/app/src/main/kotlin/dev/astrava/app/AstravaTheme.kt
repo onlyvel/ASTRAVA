@@ -1,11 +1,13 @@
 package dev.astrava.app
 
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -106,6 +108,8 @@ internal fun AstravaTheme(content: @Composable () -> Unit) {
             large = Astrava.PanelShape,
             extraLarge = Astrava.PanelShape
         ),
-        content = content
+        // Without a Surface the default content colour is black, which would leave
+        // any uncoloured text invisible on these dark panels.
+        content = { CompositionLocalProvider(LocalContentColor provides Astrava.White, content = content) }
     )
 }

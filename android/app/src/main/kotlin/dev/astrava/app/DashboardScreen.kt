@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,23 +51,32 @@ internal data class DashboardState(
 /**
  * The hero takes about half of the visible height and may grow with its
  * content; the panels follow in a scrolling column, so nothing is ever clipped.
+ * Narrow screens and large text stack the panels instead of squeezing them.
  */
 @Composable
 internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNavigate: (AstravaSection) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = (maxHeight * 0.52f).coerceIn(188.dp, 330.dp)
+        val stacked = maxWidth / LocalDensity.current.fontScale < 560.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
         ) {
             LaunchHero(state, onLaunch, heroHeight)
-            PanelRow {
-                QuickActions(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
-                MinecraftPanel(state, Modifier.weight(1f).fillMaxHeight())
-            }
-            PanelRow {
-                LibraryOverview(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
-                SystemPanel(state, Modifier.weight(1f).fillMaxHeight())
+            if (stacked) {
+                QuickActions(state, onNavigate, Modifier.fillMaxWidth())
+                MinecraftPanel(state, Modifier.fillMaxWidth())
+                LibraryOverview(state, onNavigate, Modifier.fillMaxWidth())
+                SystemPanel(state, Modifier.fillMaxWidth())
+            } else {
+                PanelRow {
+                    QuickActions(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
+                    MinecraftPanel(state, Modifier.weight(1f).fillMaxHeight())
+                }
+                PanelRow {
+                    LibraryOverview(state, onNavigate, Modifier.weight(1.45f).fillMaxHeight())
+                    SystemPanel(state, Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
     }

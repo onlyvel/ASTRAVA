@@ -1,4 +1,5 @@
 """Temporary UI review harness: drives the debug APK on an emulator."""
+import base64
 import json
 import os
 import re
@@ -203,6 +204,20 @@ def seed():
     import_pack()
 
 
+def emit_images():
+    """Artifact storage may be full, so small JPEG copies go into the job log."""
+    for name in sorted(os.listdir(OUT)):
+        if not name.endswith(".png"):
+            continue
+        jpeg = f"{OUT}/{name[:-4]}.jpg"
+        subprocess.run(["convert", f"{OUT}/{name}", "-resize", "1280x1280>", "-quality", "72", jpeg], check=False)
+        if not os.path.exists(jpeg):
+            continue
+        data = base64.b64encode(open(jpeg, "rb").read()).decode()
+        for start_at in range(0, len(data), 3000):
+            print(f"@@IMG {name[:-4]} {data[start_at:start_at + 3000]}", flush=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     result = adb("install", "-r", APK)
@@ -230,8 +245,7 @@ def main():
     crash = sh("logcat -d -b crash")
     with open(f"{OUT}/crash.txt", "w") as handle:
         handle.write(crash)
-    with open(f"{OUT}/run.log", "w") as handle:
-        handle.write("\n".join(log_lines))
+    emit_images()
     if "dev.astrava" in crash:
         print(crash)
         raise SystemExit("The app crashed during the review run")

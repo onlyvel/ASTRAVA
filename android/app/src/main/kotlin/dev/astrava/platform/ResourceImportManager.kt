@@ -16,7 +16,7 @@ import java.util.UUID
 import java.util.zip.ZipFile
 
 /**
- * Imports Bedrock .mcpack/.mcaddon archives into ASTRAVA-owned private storage.
+ * Imports Bedrock .mcpack/.mcaddon archives into ASTRA-owned private storage.
  *
  * The source document is opened only through the URI explicitly selected by
  * the user. No Minecraft-owned directories or app data are accessed.
@@ -40,7 +40,7 @@ class ResourceImportManager(
 
             val importDirectory = File(appContext.filesDir, IMPORT_DIRECTORY)
             check(importDirectory.exists() || importDirectory.mkdirs()) {
-                "Unable to create ASTRAVA resource storage."
+                "Unable to create ASTRA resource storage."
             }
 
             val temporaryFile = File.createTempFile("import-", ".part", importDirectory)

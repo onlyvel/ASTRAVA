@@ -5,11 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,9 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -44,13 +53,15 @@ import dev.astrava.platform.MinecraftIntegration
 /** System facts reported by System Core at start-up. */
 internal data class CoreInfo(val version: String?, val apiMajor: Int?, val stage: String?)
 
-private data class Fact(val label: String, val value: String)
+/** [good]: true is a working capability, false a missing one, null plain information. */
+private data class Fact(val label: String, val value: String, val icon: ImageVector, val good: Boolean? = null)
 
 /**
- * A page that explains something and lists the facts behind it: the statement and
- * its actions on the open backdrop, the facts in one ruled sheet beside it.
- * Narrow screens and large text put the two in one scrolling column.
+ * A page that explains something and lists the facts behind it: a picture, the
+ * statement and its actions on the open backdrop, the facts in one ruled sheet
+ * beside it. Narrow screens and large text put the two in one scrolling column.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BriefPage(
     icon: ImageVector,
@@ -60,33 +71,45 @@ private fun BriefPage(
     explanation: String,
     factsTitle: String,
     facts: List<Fact>,
-    actions: @Composable ColumnScope.() -> Unit
+    actions: @Composable () -> Unit
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(title, subtitle) { StatusChip("Not available", Tone.NEUTRAL) }
+        PageHeader(icon, title, subtitle) { StatusChip("Not available", Tone.NEUTRAL) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val stacked = maxWidth / LocalDensity.current.fontScale < 540.dp
+            val roomy = maxHeight >= 380.dp
             val statement: @Composable (Modifier) -> Unit = { modifier ->
-                Box(modifier) {
-                    // Oversized line art stands in for a picture of the missing feature.
-                    Icon(
-                        icon, contentDescription = null, tint = Astrava.Silver.copy(alpha = 0.07f),
-                        modifier = Modifier.align(Alignment.BottomEnd).size(168.dp).offset(x = 8.dp, y = 8.dp)
-                    )
-                    Column(Modifier.padding(top = 8.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier.entrance(0).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (roomy) VoxelMedallion(icon, 128.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!roomy) {
+                            VoxelMedallion(icon, 72.dp)
+                            Spacer(Modifier.width(10.dp))
+                        }
                         Text(headline, modifier = Modifier.semantics { heading() }, color = Astrava.White,
-                            style = MaterialTheme.typography.headlineMedium)
-                        Text(explanation, modifier = Modifier.widthIn(max = 420.dp), color = Astrava.TextSecondary,
-                            style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(2.dp))
-                        actions()
+                            style = MaterialTheme.typography.headlineSmall)
                     }
+                    Text(explanation, modifier = Modifier.widthIn(max = 420.dp), color = Astrava.TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) { actions() }
                 }
             }
             val ledger: @Composable (Modifier) -> Unit = { modifier ->
-                SectionCard(factsTitle, modifier) {
+                SectionCard(factsTitle, modifier.entrance(1)) {
                     facts.forEachIndexed { index, fact ->
-                        DataRow(fact.label, fact.value, divider = index < facts.lastIndex)
+                        DataRow(
+                            fact.label, fact.value,
+                            valueColor = when (fact.good) {
+                                true -> Astrava.Success
+                                false -> Astrava.TextSecondary
+                                null -> Astrava.White
+                            },
+                            divider = index < facts.lastIndex,
+                            icon = fact.icon
+                        )
                     }
                 }
             }
@@ -100,7 +123,7 @@ private fun BriefPage(
                 }
             } else {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-                    Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         statement(Modifier.fillMaxWidth())
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
@@ -123,10 +146,10 @@ internal fun ModsScreen(behaviorPacks: Int?, onOpenResources: () -> Unit) {
             "kept in the Resource Library.",
         factsTitle = "Current status",
         facts = listOf(
-            Fact("Mod loading", "Not implemented"),
-            Fact("Installed mods", "None"),
-            Fact("Behaviour packs in library", behaviorPacks?.toString() ?: "Unavailable"),
-            Fact("Game files", "Not modified")
+            Fact("Mod loading", "Not implemented", AstravaIcons.Mods, false),
+            Fact("Installed mods", "None", AstravaIcons.Package),
+            Fact("Behaviour packs in library", behaviorPacks?.toString() ?: "Unavailable", AstravaIcons.Resources),
+            Fact("Game files", "Not modified", AstravaIcons.Shield, true)
         )
     ) {
         SecondaryButton("OPEN RESOURCE LIBRARY", onOpenResources, icon = AstravaIcons.Resources)
@@ -143,9 +166,9 @@ internal fun OverlayScreen(onHome: () -> Unit) {
         explanation = "The overlay isn't built yet. Minecraft runs exactly as it does without ASTRA.",
         factsTitle = "Current status",
         facts = listOf(
-            Fact("Overlay", "Not implemented"),
-            Fact("Draw-over-apps permission", "Not requested"),
-            Fact("In-game controls", "None")
+            Fact("Overlay", "Not implemented", AstravaIcons.Overlay, false),
+            Fact("Draw-over-apps permission", "Not requested", AstravaIcons.Shield),
+            Fact("In-game controls", "None", AstravaIcons.Phone)
         )
     ) {
         SecondaryButton("GO TO HOME", onHome, icon = AstravaIcons.Home)
@@ -162,9 +185,9 @@ internal fun ConnectorsScreen(onAbout: () -> Unit) {
         explanation = "Connector support isn't implemented, so there is nothing to add or sign in to.",
         factsTitle = "Current status",
         facts = listOf(
-            Fact("Connector support", "Not implemented"),
-            Fact("Configured connectors", "0"),
-            Fact("Unencrypted traffic", "Blocked")
+            Fact("Connector support", "Not implemented", AstravaIcons.Connectors, false),
+            Fact("Configured connectors", "0", AstravaIcons.Package),
+            Fact("Unencrypted traffic", "Blocked", AstravaIcons.Shield, true)
         )
     ) {
         SecondaryButton("ABOUT THIS BUILD", onAbout, icon = AstravaIcons.About)
@@ -191,16 +214,16 @@ internal fun GameHostScreen(
             "and loading its libraries into an ordinary app is not a substitute.",
         factsTitle = "Minecraft integration",
         facts = listOf(
-            Fact("Status", minecraft.state.label()),
-            Fact("Version", minecraft.versionName ?: "Not detected"),
-            Fact("Architecture", minecraft.architecture ?: "Not reported"),
-            Fact("Game package", "com.mojang.minecraftpe"),
-            Fact("Send packs", if (minecraft.acceptsPacks) "Available" else "Not available"),
-            Fact("Rendering surface", "Not connected"),
-            Fact("Native compatibility", "Unverified"),
-            Fact("In-game client", "Not available"),
-            Fact("Game data", "Kept separate"),
-            Fact("Game files", "Never modified")
+            Fact("Status", minecraft.state.label(), AstravaIcons.About, installed),
+            Fact("Version", minecraft.versionName ?: "Not detected", AstravaIcons.Package),
+            Fact("Architecture", minecraft.architecture ?: "Not reported", AstravaIcons.Cpu),
+            Fact("Game package", "com.mojang.minecraftpe", AstravaIcons.Android),
+            Fact("Send packs", if (minecraft.acceptsPacks) "Available" else "Not available", AstravaIcons.External, minecraft.acceptsPacks),
+            Fact("Rendering surface", "Not connected", AstravaIcons.Display, false),
+            Fact("Native compatibility", "Unverified", AstravaIcons.Code, false),
+            Fact("In-game client", "Not available", AstravaIcons.Cube, false),
+            Fact("Game data", "Kept separate", AstravaIcons.Storage, true),
+            Fact("Game files", "Never modified", AstravaIcons.Shield, true)
         )
     ) {
         PrimaryButton(
@@ -221,8 +244,9 @@ internal fun GameHostScreen(
 @Composable
 internal fun SettingsScreen() {
     val context = LocalContext.current
+    val prefs = LocalUiPrefs.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader("Settings", "Built in; ASTRA has no adjustable preferences yet") {
+        PageHeader(AstravaIcons.Settings, "Settings", "Interface feel and app facts") {
             SecondaryButton("ANDROID APP INFO", {
                 val intent = Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -235,10 +259,24 @@ internal fun SettingsScreen() {
                 }
             }, icon = AstravaIcons.External)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth().astravaPanel().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SettingRow(AstravaIcons.Overlay, "Orientation", "The launcher always runs in landscape.", "Landscape")
-                SettingRow(AstravaIcons.About, "Appearance", "Midnight navy with silver accents.", "Midnight")
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+        ) {
+            if (prefs != null) {
+                SectionCard("Interface", Modifier.entrance(0).fillMaxWidth()) {
+                    ToggleRow(
+                        AstravaIcons.Motion, "Animations",
+                        "Floating island, light sweep and page motion.", prefs.animations
+                    ) { prefs.updateAnimations(it) }
+                    ToggleRow(
+                        AstravaIcons.Haptics, "Haptic feedback",
+                        "A short tick when you tap, if Android allows it.", prefs.haptics, last = true
+                    ) { prefs.updateHaptics(it) }
+                }
+            }
+            SectionCard("Built in", Modifier.entrance(1).fillMaxWidth()) {
+                SettingRow(AstravaIcons.Phone, "Orientation", "The launcher always runs in landscape.", "Landscape")
                 SettingRow(AstravaIcons.Storage, "Storage", "Projects and packs stay in app-private storage.", "Private")
                 SettingRow(AstravaIcons.Shield, "Backup", "Android backup is turned off for ASTRA data.", "Off")
                 SettingRow(
@@ -251,13 +289,54 @@ internal fun SettingsScreen() {
 }
 
 @Composable
+private fun ToggleRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    checked: Boolean,
+    last: Boolean = false,
+    onChange: (Boolean) -> Unit
+) {
+    val tick = rememberTapFeedback()
+    val knob by animateDpAsState(if (checked) 24.dp else 0.dp, spring(dampingRatio = 0.6f), label = "knob")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(value = checked, role = Role.Switch) {
+                onChange(it)
+                tick()
+            }
+            .hairlineBelow(!last).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleSmall)
+            Text(description, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(width = 52.dp, height = 28.dp).clip(Astrava.ButtonShape)
+                .background(if (checked) Astrava.SilverFill else Astrava.RaisedFill)
+                .border(1.dp, if (checked) Astrava.White else Astrava.LineBright, Astrava.ButtonShape)
+                .padding(4.dp)
+        ) {
+            Box(
+                Modifier.offset(x = knob).size(20.dp).clip(Astrava.TileShape)
+                    .background(if (checked) Astrava.Midnight else Astrava.Silver)
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingRow(icon: ImageVector, title: String, description: String, value: String, last: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
-            .hairlineBelow(!last).padding(vertical = 12.dp),
+            .hairlineBelow(!last).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Astrava.White, style = MaterialTheme.typography.titleSmall)
@@ -271,7 +350,7 @@ private fun SettingRow(icon: ImageVector, title: String, description: String, va
 @Composable
 internal fun AboutScreen(core: CoreInfo) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader("About", "Build and component information")
+        PageHeader(AstravaIcons.About, "About", "Build and component information")
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val stacked = maxWidth / LocalDensity.current.fontScale < 540.dp
             val identity: @Composable (Modifier) -> Unit = { modifier ->
@@ -280,7 +359,7 @@ internal fun AboutScreen(core: CoreInfo) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    AstravaEmblem(112.dp)
+                    AstravaEmblem(112.dp, Modifier.entrance(0))
                     Text("ASTRA LAUNCHER", color = Astrava.White, style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "Android-first Minecraft Bedrock launcher",
@@ -310,7 +389,8 @@ internal fun AboutScreen(core: CoreInfo) {
                         DataRow("Interface", "Kotlin · Jetpack Compose")
                         DataRow("Core", "Rust")
                         DataRow("Local database", "SQLite")
-                        DataRow("Display type", "Chakra Petch (OFL 1.1)", divider = false)
+                        DataRow("Display type", "Chakra Petch (OFL 1.1)")
+                        DataRow("Icons", "Phosphor Icons (MIT)", divider = false)
                     }
                 }
             }

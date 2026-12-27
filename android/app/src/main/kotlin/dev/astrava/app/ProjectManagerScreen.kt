@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +54,11 @@ internal fun ProjectManagerScreen(
     var pendingRename by remember { mutableStateOf<JSONObject?>(null) }
     val loading = loadState == LoadState.Loading
     val active = projects.firstOrNull { it.optString("id") == activeProjectId }
+    var byName by rememberSaveable { mutableStateOf(false) }
+    val shown = if (byName) projects.sortedBy { it.optString("name").lowercase() } else projects
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader("Projects", "Local ASTRA project records and sessions") {
+        PageHeader(AstravaIcons.Projects, "Projects", "Local ASTRA project records and sessions") {
             IconAction(AstravaIcons.Refresh, "Refresh projects", onRefresh, enabled = !loading)
             PrimaryButton("NEW PROJECT", { showCreate = true }, icon = AstravaIcons.Add)
         }
@@ -90,12 +93,23 @@ internal fun ProjectManagerScreen(
                                 Modifier.fillParentMaxWidth().heightIn(min = paneHeight))
                         }
                     } else {
-                        itemsIndexed(projects, key = { _, item -> item.optString("id") }) { index, project ->
+                        if (projects.size > 1) {
+                            item(key = "sort") {
+                                Row(
+                                    Modifier.padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("Default order", !byName, { byName = false })
+                                    ChoiceChip("Name A–Z", byName, { byName = true }, AstravaIcons.Sort)
+                                }
+                            }
+                        }
+                        itemsIndexed(shown, key = { _, item -> item.optString("id") }) { index, project ->
                             val id = project.optString("id")
                             ProjectCard(
                                 project = project,
-                                modifier = Modifier.sheetRow(
-                                    first = index == 0, last = index == projects.lastIndex,
+                                modifier = Modifier.entrance(index.coerceAtMost(6)).sheetRow(
+                                    first = index == 0, last = index == shown.lastIndex,
                                     marked = id == activeProjectId
                                 ),
                                 active = id == activeProjectId,

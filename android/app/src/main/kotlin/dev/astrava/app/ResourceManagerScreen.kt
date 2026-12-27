@@ -1,5 +1,7 @@
 package dev.astrava.app
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,11 @@ internal fun ResourceManagerScreen(
     onSaveCopy: (id: String, name: String) -> Unit
 ) {
     val importing = notice?.tone == Tone.PROGRESS
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    val kinds = resources.map { PackKind.of(it) }.distinct()
+    // A filter whose last pack is gone falls back to showing everything.
+    val activeFilter = filter?.takeIf { key -> kinds.any { it.key == key } }
+    val shown = if (activeFilter == null) resources else resources.filter { PackKind.of(it).key == activeFilter }
     var transferId by rememberSaveable { mutableStateOf<String?>(null) }
     val transfer = resources.firstOrNull { it.optString("id") == transferId }
     if (transfer != null) {
@@ -75,7 +82,7 @@ internal fun ResourceManagerScreen(
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader("Resource Library", "Private to ASTRA, separate from Minecraft") {
+        PageHeader(AstravaIcons.Resources, "Resource Library", "Private to ASTRA, separate from Minecraft") {
             IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh, enabled = loadState != LoadState.Loading)
             PrimaryButton("IMPORT PACK", onImport, icon = AstravaIcons.Import, busy = importing)
         }
@@ -102,13 +109,26 @@ internal fun ResourceManagerScreen(
                                 Modifier.fillParentMaxWidth().heightIn(min = paneHeight))
                         }
                     } else {
+                        if (kinds.size > 1) {
+                            item(key = "filter") {
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ChoiceChip("All ${resources.size}", activeFilter == null, { filter = null })
+                                    kinds.forEach { kind ->
+                                        ChoiceChip(kind.label, activeFilter == kind.key, { filter = kind.key }, kind.icon)
+                                    }
+                                }
+                            }
+                        }
                         itemsIndexed(
-                            resources,
+                            shown,
                             key = { index, item -> item.optString("id").ifBlank { "pack-$index" } }
                         ) { index, item ->
                             PackRow(
                                 item,
-                                Modifier.sheetRow(first = index == 0, last = index == resources.lastIndex),
+                                Modifier.entrance(index.coerceAtMost(6)).sheetRow(first = index == 0, last = index == shown.lastIndex),
                                 enabled = !importing
                             ) { transferId = item.optString("id") }
                         }

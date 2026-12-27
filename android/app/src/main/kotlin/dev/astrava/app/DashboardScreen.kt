@@ -1,6 +1,10 @@
 package dev.astrava.app
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,13 +30,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +70,7 @@ internal data class DashboardState(
 internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNavigate: (AstravaSection) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = LocalDensity.current.fontScale
-        val folded = maxWidth / scale < 520.dp
+        val folded = maxWidth / scale < 440.dp
         val stripHeight = 66.dp * scale.coerceAtLeast(1f)
         val stageHeight = if (folded) {
             (maxHeight * 0.72f).coerceAtLeast(236.dp)
@@ -82,34 +91,17 @@ internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNaviga
 @Composable
 private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, textWidth: Dp) {
     val roomy = height >= 320.dp && textWidth >= 620.dp
-    // The large emblem is decoration, so it gives way before any text does.
-    val showMark = textWidth >= 500.dp
-    val markSize = if (roomy) (height * 0.5f).coerceAtMost(220.dp) else 128.dp
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
 
     Box(
         Modifier.fillMaxWidth().heightIn(min = height)
             .clip(Astrava.PanelShape)
-            .voxelScenery()
             .border(1.dp, Astrava.Edge, Astrava.PanelShape)
     ) {
-        if (showMark) {
-            Box(
-                Modifier.align(Alignment.CenterEnd).padding(end = if (roomy) 48.dp else 24.dp)
-                    .size(markSize)
-                    .drawBehind {
-                        drawCircle(
-                            Brush.radialGradient(
-                                listOf(Astrava.Silver.copy(alpha = 0.22f), Color.Transparent),
-                                radius = size.width * 0.82f
-                            ),
-                            radius = size.width * 0.82f
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                AstravaEmblem(markSize, description = null)
-            }
-        }
+        HeroScene(
+            reservedStart = (if (roomy) 370.dp else 318.dp) * scale,
+            modifier = Modifier.matchParentSize()
+        )
 
         Column(
             Modifier.fillMaxWidth().heightIn(min = height)
@@ -128,7 +120,7 @@ private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, textW
             }
 
             Column(Modifier.padding(top = 8.dp)) {
-                Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                Column(Modifier.entrance(0).semantics(mergeDescendants = true) { heading() }) {
                     Text(
                         "ASTRA",
                         color = Astrava.White,
@@ -146,21 +138,25 @@ private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, textW
                     )
                 }
                 Spacer(Modifier.height(if (roomy) 14.dp else 6.dp))
-                StatusChip(
-                    listOfNotNull(
-                        state.minecraft.state.label(),
-                        state.minecraft.versionName,
-                        state.minecraft.architecture
-                    ).joinToString("  ·  "),
-                    state.minecraft.state.tone()
-                )
-                LaunchMessage(state)
+                Column(Modifier.entrance(1)) {
+                    StatusChip(
+                        listOfNotNull(
+                            state.minecraft.state.label(),
+                            state.minecraft.versionName,
+                            state.minecraft.architecture
+                        ).joinToString("  ·  "),
+                        state.minecraft.state.tone()
+                    )
+                    LaunchMessage(state)
+                }
                 Spacer(Modifier.height(if (roomy) 14.dp else 8.dp))
-                LaunchButton(
-                    busy = state.launchNotice.tone == Tone.PROGRESS,
-                    minecraft = state.minecraft,
-                    onClick = onLaunch
-                )
+                Box(Modifier.entrance(2)) {
+                    LaunchButton(
+                        busy = state.launchNotice.tone == Tone.PROGRESS,
+                        minecraft = state.minecraft,
+                        onClick = onLaunch
+                    )
+                }
             }
         }
     }
@@ -197,6 +193,7 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
         minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
         else -> "CHECK AGAIN" to "Re-reads the installed game"
     }
+    val sweep = sweepPosition(enabled = installed && !busy)
     Box(Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.4f), Astrava.ButtonShape).padding(4.dp)) {
         Tappable(
             onClick = onClick,
@@ -210,7 +207,19 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
         ) {
             Row(
                 Modifier.widthIn(min = 272.dp).width(IntrinsicSize.Max)
-                    .heightIn(min = 56.dp).height(IntrinsicSize.Min),
+                    .heightIn(min = 56.dp).height(IntrinsicSize.Min)
+                    .drawWithContent {
+                        drawContent()
+                        val x = sweep.value * size.width
+                        val band = 46.dp.toPx()
+                        drawRect(
+                            Brush.linearGradient(
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
+                                start = Offset(x - band, 0f),
+                                end = Offset(x + band, size.height)
+                            )
+                        )
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.padding(start = 22.dp, end = 18.dp, top = 8.dp, bottom = 8.dp)) {
@@ -244,11 +253,31 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
     }
 }
 
+/** Position of the highlight as a fraction of the button; off the button most of the time. */
+@Composable
+private fun sweepPosition(enabled: Boolean): State<Float> {
+    if (!enabled || !motionEnabled()) return remember { mutableStateOf(-1f) }
+    return rememberInfiniteTransition(label = "sweep").animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 4200
+                -0.4f at 0
+                -0.4f at 3100
+                1.4f at 4200
+            }
+        ),
+        label = "sweepPosition"
+    )
+}
+
 private data class StripCell(
     val label: String,
     val value: String,
     val detail: String,
-    val destination: AstravaSection
+    val destination: AstravaSection,
+    val icon: ImageVector
 )
 
 /** What the player has here, in one ruled strip; each cell opens its page. */
@@ -259,23 +288,26 @@ private fun StatusStrip(state: DashboardState, onNavigate: (AstravaSection) -> U
             "Project",
             state.activeProjectName ?: "No session open",
             state.projectCount?.let { plural(it, "project") } ?: "Unavailable",
-            AstravaSection.LAUNCHER
+            AstravaSection.LAUNCHER,
+            AstravaIcons.Projects
         ),
         StripCell(
             "Resources",
             state.resourceCount?.let { plural(it, "pack") } ?: "Unavailable",
             state.enabledResourceCount?.let { "$it enabled" } ?: "Unavailable",
-            AstravaSection.RESOURCES
+            AstravaSection.RESOURCES,
+            AstravaIcons.Resources
         ),
         StripCell(
             "Device",
             Build.MODEL.ifBlank { "Android device" },
             "Android ${Build.VERSION.RELEASE}",
-            AstravaSection.PERFORMANCE
+            AstravaSection.PERFORMANCE,
+            AstravaIcons.Phone
         ),
-        StripCell("Game host", "In-app play", "Not available", AstravaSection.GAME_HOST)
+        StripCell("Game host", "In-app play", "Not available", AstravaSection.GAME_HOST, AstravaIcons.Cube)
     )
-    Column(Modifier.fillMaxWidth().astravaPanel()) {
+    Column(Modifier.entrance(3).fillMaxWidth().astravaPanel()) {
         cells.chunked(if (folded) 2 else cells.size).forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Astrava.Hairline))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -292,15 +324,22 @@ private fun StatusStrip(state: DashboardState, onNavigate: (AstravaSection) -> U
 private fun StripButton(cell: StripCell, modifier: Modifier, onClick: () -> Unit) {
     Tappable(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 64.dp),
+        modifier = modifier.heightIn(min = 68.dp),
         shape = Astrava.ChipShape,
         fill = SolidColor(Color.Transparent),
         pressedFill = SolidColor(Astrava.Secondary),
         borderColor = Color.Transparent
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Text(cell.label.uppercase(), color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(cell.icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(cell.label.uppercase(), modifier = Modifier.weight(1f), color = Astrava.Silver,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
+                    modifier = Modifier.size(12.dp))
+            }
+            Spacer(Modifier.height(4.dp))
             Text(cell.value, color = Astrava.White, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(cell.detail, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,

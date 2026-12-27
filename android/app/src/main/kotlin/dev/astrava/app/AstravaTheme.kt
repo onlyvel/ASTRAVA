@@ -8,6 +8,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -117,6 +119,8 @@ private val AstravaTypography = Typography(
 
 @Composable
 internal fun AstravaTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { UiPrefs(context.applicationContext) }
     MaterialTheme(
         colorScheme = AstravaColorScheme,
         typography = AstravaTypography,
@@ -129,6 +133,12 @@ internal fun AstravaTheme(content: @Composable () -> Unit) {
         ),
         // Without a Surface the default content colour is black, which would leave
         // any uncoloured text invisible on these dark panels.
-        content = { CompositionLocalProvider(LocalContentColor provides Astrava.White, content = content) }
+        content = {
+            CompositionLocalProvider(
+                LocalContentColor provides Astrava.White,
+                LocalUiPrefs provides prefs,
+                content = content
+            )
+        }
     )
 }

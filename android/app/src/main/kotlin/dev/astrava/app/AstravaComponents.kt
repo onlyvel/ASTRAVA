@@ -1,6 +1,7 @@
 package dev.astrava.app
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -59,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -174,7 +176,7 @@ internal fun AstravaEmblem(size: Dp, modifier: Modifier = Modifier, description:
 @Composable
 internal fun Modifier.pressScale(source: InteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(90), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "press")
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
@@ -195,6 +197,7 @@ internal fun Tappable(
     content: @Composable () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
+    val tick = rememberTapFeedback()
     val pressed by source.collectIsPressedAsState()
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -209,7 +212,10 @@ internal fun Tappable(
                 indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    tick()
+                    onClick()
+                }
             ),
         contentAlignment = contentAlignment,
         propagateMinConstraints = false
@@ -380,14 +386,14 @@ internal fun StateView(
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     Column(
-        modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        modifier.padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
     ) {
         if (tone == Tone.PROGRESS) {
             CircularProgressIndicator(Modifier.size(32.dp), color = Astrava.Silver, strokeWidth = 2.dp)
         } else {
-            Icon(icon, contentDescription = null, tint = tone.color(), modifier = Modifier.size(34.dp))
+            VoxelMedallion(icon, 96.dp, tone.color())
         }
         Spacer(Modifier.height(2.dp))
         Text(title, color = Astrava.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
@@ -407,12 +413,22 @@ internal fun StateView(
 
 /** One label and value pair; rows are separated by hairlines. */
 @Composable
-internal fun DataRow(label: String, value: String, valueColor: Color = Astrava.White, divider: Boolean = true) {
+internal fun DataRow(
+    label: String,
+    value: String,
+    valueColor: Color = Astrava.White,
+    divider: Boolean = true,
+    icon: ImageVector? = null
+) {
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
             .hairlineBelow(divider).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(label, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(12.dp))
         Text(
@@ -463,6 +479,7 @@ internal fun Meter(fraction: Float, modifier: Modifier = Modifier) {
 /** Title and one line of context, ruled off from the page with a silver lead. */
 @Composable
 internal fun PageHeader(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     actions: @Composable RowScope.() -> Unit = {}
@@ -477,6 +494,14 @@ internal fun PageHeader(
             .padding(bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            Modifier.size(44.dp).clip(Astrava.TileShape).background(Astrava.RaisedFill)
+                .border(1.dp, Astrava.Silver.copy(alpha = 0.35f), Astrava.TileShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Astrava.White, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
@@ -580,4 +605,26 @@ internal fun Modifier.sheetRow(first: Boolean, last: Boolean, marked: Boolean = 
             if (marked) drawRect(Astrava.Silver, size = Size(3.dp.toPx(), size.height))
         }
         .hairlineBelow(!last)
+}
+
+/** A selectable filter or sort choice. */
+@Composable
+internal fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
+    Tappable(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 40.dp).semantics { this.selected = selected },
+        shape = Astrava.ButtonShape,
+        fill = if (selected) Astrava.SilverFill else Astrava.RaisedFill,
+        borderColor = if (selected) Astrava.White else Astrava.Line,
+        contentAlignment = Alignment.Center
+    ) {
+        val color = if (selected) Astrava.Midnight else Astrava.Silver
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
 }

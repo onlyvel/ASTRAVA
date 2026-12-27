@@ -45,3 +45,19 @@ The UI implementation can use:
 The launch adapter is not a Minecraft runtime, renderer, mod loader, or game-process
 integration. Entering a world and transferring launcher-managed content require
 separate supported capabilities and explicit user actions.
+
+
+## In-app Game Host status
+
+The Game Host destination is a truthful capability/status surface, not a game
+renderer. The current build does not embed Minecraft. Its explicit external
+launch action opens the official Minecraft application through Android.
+
+The static runtime test inventories package metadata, APK libraries, assets and
+DEX entries. It intentionally does not load Minecraft native libraries or
+define Minecraft classes in ASTRA. A passing static inspection does not establish
+native compatibility, game startup, rendering, input, or world loading.
+
+Do not label the static inspection as an in-app launch test. A real embedded host
+requires a supported and authorized game-host integration and a verified rendering
+surface; do not attempt to bypass Android sandboxing or patch protected game code.

@@ -178,7 +178,7 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
 private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, onClick: () -> Unit) {
     val installed = minecraft.state == MinecraftIntegration.State.INSTALLED
     val (title, caption) = when {
-        installed -> "LAUNCH MINECRAFT" to "Opens the Minecraft app"
+        installed -> "OPEN MINECRAFT APP" to "Leaves ASTRA and opens Minecraft"
         minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> "GET MINECRAFT" to "Opens Google Play"
         minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
         else -> "CHECK AGAIN" to "Re-reads the installed game"

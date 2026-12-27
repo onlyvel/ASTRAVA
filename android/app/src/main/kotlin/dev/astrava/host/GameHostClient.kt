@@ -8,11 +8,13 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Launcher side of the host process: starts one test run and follows its report. */
+/** Launcher side of the host process: starts one isolated test run and follows its report. */
 object GameHostClient {
     private const val TIMEOUT_MILLIS = 60_000L
     private const val POLL_MILLIS = 250L
@@ -22,52 +24,67 @@ object GameHostClient {
     /** Returns the finished report; [onProgress] receives it as it grows. */
     suspend fun runTest(context: Context, onProgress: (String) -> Unit): String {
         val app = context.applicationContext
-        val file = GameHostService.reportFile(app)
-        withContext(Dispatchers.IO) { file.delete() }
-        var died = false
+        val runId = UUID.randomUUID().toString()
+        val file = GameHostService.reportFile(app, runId)
+        withContext(Dispatchers.IO) {
+            file.parentFile?.mkdirs()
+            file.delete()
+            file.createNewFile()
+        }
+
+        val died = AtomicBoolean(false)
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
-            override fun onServiceDisconnected(name: ComponentName) {
-                died = true
-            }
+            override fun onServiceDisconnected(name: ComponentName) { died.set(true) }
+            override fun onBindingDied(name: ComponentName) { died.set(true) }
+            override fun onNullBinding(name: ComponentName) { died.set(true) }
         }
+
         val startedAt = System.currentTimeMillis()
-        if (!app.bindService(Intent(app, GameHostService::class.java), connection, Context.BIND_AUTO_CREATE)) {
-            app.unbindService(connection)
-            return "FAIL Android refused to start the game host process."
+        val intent = Intent(app, GameHostService::class.java)
+            .putExtra(GameHostService.EXTRA_RUN_ID, runId)
+        if (!app.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+            file.delete()
+            return "FAIL Android refused to bind the isolated game host service."
         }
+
         var lines = emptyList<String>()
         var finished = false
+        var waited = 0L
         try {
-            var waited = 0L
-            while (!finished && !died && waited < TIMEOUT_MILLIS) {
+            while (!finished && !died.get() && waited < TIMEOUT_MILLIS) {
                 delay(POLL_MILLIS)
                 waited += POLL_MILLIS
-                lines = withContext(Dispatchers.IO) { if (file.isFile) file.readLines() else emptyList() }
+                lines = withContext(Dispatchers.IO) {
+                    if (file.isFile) file.readLines() else emptyList()
+                }
                 finished = GameHostService.END in lines
                 onProgress(present(lines))
             }
         } finally {
-            app.unbindService(connection)
+            runCatching { app.unbindService(connection) }
         }
-        // The last lines may have been written just before the process stopped.
-        lines = withContext(Dispatchers.IO) { if (file.isFile) file.readLines() else lines }
+
+        lines = withContext(Dispatchers.IO) {
+            if (file.isFile) file.readLines() else lines
+        }
+
         return buildString {
             appendLine(header(app))
             append(present(lines))
             if (GameHostService.END !in lines) {
-                val during = lines.lastOrNull { it.startsWith("> ") }?.removePrefix("> ") ?: "starting"
+                val during = lines.lastOrNull { it.startsWith("> ") }
+                    ?.removePrefix("> ") ?: "starting"
                 appendLine()
                 appendLine(
-                    if (died) "RESULT The game host process stopped during: $during"
-                    else "RESULT No answer after ${TIMEOUT_MILLIS / 1000} s during: $during"
+                    if (died.get()) "RESULT The isolated host process stopped during: $during"
+                    else "RESULT Runtime test timed out after ${TIMEOUT_MILLIS / 1000} s during: $during"
                 )
             }
-            if (GameHostService.END !in lines && died) appendCrash(app, startedAt)
+            if (GameHostService.END !in lines && died.get()) appendCrash(app, startedAt)
         }.trim()
     }
 
-    /** Android records the exit, and then its crash record, shortly after the death. */
     private suspend fun StringBuilder.appendCrash(context: Context, since: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         var exit: ApplicationExitInfo? = null
@@ -83,11 +100,10 @@ object GameHostClient {
         appendLine("Android reports: ${describe(found)}")
         if (detail.isNotEmpty()) appendLine(detail)
         else if (found.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-            appendLine("Android kept no crash details for this exit.")
+            appendLine("Android kept no native crash details for this exit.")
         }
     }
 
-    /** Android keeps a crash record for native crashes from Android 12 on. */
     private fun crashDetail(exit: ApplicationExitInfo?): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
         return runCatching {
@@ -95,9 +111,11 @@ object GameHostClient {
         }.getOrNull().orEmpty()
     }
 
-    /** Progress markers are only needed for steps that never reported a result. */
     private fun present(lines: List<String>): String = lines
-        .filterIndexed { index, line -> line != GameHostService.END && !(line.startsWith("> ") && index < lines.lastIndex) }
+        .filterIndexed { index, line ->
+            line != GameHostService.END &&
+                !(line.startsWith("> ") && index < lines.lastIndex)
+        }
         .joinToString("\n")
 
     private fun header(context: Context): String {
@@ -111,19 +129,22 @@ object GameHostClient {
     private fun lastExit(context: Context, since: Long): ApplicationExitInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
-            .firstOrNull { it.processName.endsWith(":gamehost") && it.timestamp >= since }
+        return manager.getHistoricalProcessExitReasons(context.packageName, 0, 12)
+            .firstOrNull {
+                it.processName == "${context.packageName}:gamehost" && it.timestamp >= since
+            }
     }
 
     private fun describe(exit: ApplicationExitInfo): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
         val kind = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
             ApplicationExitInfo.REASON_CRASH -> "Java crash"
             ApplicationExitInfo.REASON_SIGNALED -> "killed by signal"
-            ApplicationExitInfo.REASON_EXIT_SELF -> "the library ended the process"
+            ApplicationExitInfo.REASON_EXIT_SELF -> "the process exited itself"
+            ApplicationExitInfo.REASON_ANR -> "application not responding"
             else -> "reason ${exit.reason}"
         }
-        return "$kind, status ${exit.status}" + (exit.description?.let { ", $it" } ?: "")
+        return "$kind, status ${exit.status}" +
+            (exit.description?.let { ", $it" } ?: "")
     }
 }

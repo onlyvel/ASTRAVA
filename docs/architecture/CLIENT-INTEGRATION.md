@@ -19,7 +19,15 @@ Android package `dev.astrava.launcher`. Game package `com.mojang.minecraftpe`.
 `:gamehost` process. It reads the installed game's APK files, assets and classes,
 loads its native libraries unchanged, and writes each step to a report. A library
 that aborts the process takes down only `:gamehost`; the report then names the
-step and Android's exit reason.
+step and Android's exit reason. For a native crash on Android 12 or later the
+report adds the signal, abort message, backtrace and warnings from Android's own
+crash record of that process (`TombstoneSummary`).
+
+A first run on a real device (Infinix X6882, Android 14, game 1.26.71.1,
+arm64) read the game and loaded its supporting libraries, including
+`libpairipcore.so`, then crashed while loading `libminecraftpe.so`. The cause is
+not yet known. If it is the game's protection refusing to run outside its own
+app, this route ends here; ASTRA does not work around it.
 
 It does **not** start the game, patch anything, or create game data. A passing
 report means the libraries load, not that the game would run.

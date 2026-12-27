@@ -73,6 +73,29 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # Android only installs an update signed with the same key. Without this the
+      # runner makes a new debug key on every build, forcing an uninstall that
+      # deletes ASTRA's data. The cache is dropped after 7 days without builds.
+      - name: Restore test signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.astrava-signing
+          key: astrava-debug-keystore-v1
+
+      - name: Use test signing key
+        run: |
+          set -euo pipefail
+          KEY="$HOME/.astrava-signing/debug.keystore"
+          if [ ! -s "$KEY" ]; then
+            mkdir -p "$(dirname "$KEY")"
+            keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          TARGET="${ANDROID_USER_HOME:-$HOME/.android}"
+          mkdir -p "$TARGET"
+          cp "$KEY" "$TARGET/debug.keystore"
+          keytool -list -v -keystore "$KEY" -storepass android | grep -F "SHA256:"
+
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 

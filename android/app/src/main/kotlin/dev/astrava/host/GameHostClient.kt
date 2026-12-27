@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 object GameHostClient {
     private const val TIMEOUT_MILLIS = 60_000L
     private const val POLL_MILLIS = 250L
+    private const val CRASH_WAIT_MILLIS = 700L
+    private const val CRASH_ATTEMPTS = 10
 
     /** Returns the finished report; [onProgress] receives it as it grows. */
     suspend fun runTest(context: Context, onProgress: (String) -> Unit): String {
@@ -60,12 +62,37 @@ object GameHostClient {
                     if (died) "RESULT The game host process stopped during: $during"
                     else "RESULT No answer after ${TIMEOUT_MILLIS / 1000} s during: $during"
                 )
-                if (died) {
-                    delay(700) // Android records the exit reason shortly after the death.
-                    exitReason(app, startedAt)?.let { appendLine("Android reports: $it") }
-                }
             }
+            if (GameHostService.END !in lines && died) appendCrash(app, startedAt)
         }.trim()
+    }
+
+    /** Android records the exit, and then its crash record, shortly after the death. */
+    private suspend fun StringBuilder.appendCrash(context: Context, since: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        var exit: ApplicationExitInfo? = null
+        var detail = ""
+        for (attempt in 1..CRASH_ATTEMPTS) {
+            delay(CRASH_WAIT_MILLIS)
+            exit = lastExit(context, since)
+            val native = exit?.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+            if (native) detail = withContext(Dispatchers.IO) { crashDetail(exit) }
+            if (detail.isNotEmpty() || (exit != null && !native)) break
+        }
+        val found = exit ?: return
+        appendLine("Android reports: ${describe(found)}")
+        if (detail.isNotEmpty()) appendLine(detail)
+        else if (found.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            appendLine("Android kept no crash details for this exit.")
+        }
+    }
+
+    /** Android keeps a crash record for native crashes from Android 12 on. */
+    private fun crashDetail(exit: ApplicationExitInfo?): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
+        return runCatching {
+            exit?.traceInputStream?.use { TombstoneSummary.of(it.readBytes()) }
+        }.getOrNull().orEmpty()
     }
 
     /** Progress markers are only needed for steps that never reported a result. */
@@ -81,12 +108,15 @@ object GameHostClient {
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
     }
 
-    private fun exitReason(context: Context, since: Long): String? {
+    private fun lastExit(context: Context, since: Long): ApplicationExitInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val exit = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+        return manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
             .firstOrNull { it.processName.endsWith(":gamehost") && it.timestamp >= since }
-            ?: return null
+    }
+
+    private fun describe(exit: ApplicationExitInfo): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
         val kind = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
             ApplicationExitInfo.REASON_CRASH -> "Java crash"

@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries>
-        <package android:name="com.mojang.minecraftpe" />
-    </queries>
-
-    <!-- allowNativeHeapPointerTagging: the game's native library alters the top byte of
-         heap pointers, which Android's tagging treats as corruption and aborts on while
-         the library loads in :gamehost. Android only offers this switch per app.
-         https://source.android.com/docs/security/test/tagged-pointers -->
+    <queries><package android:name="com.mojang.minecraftpe" /></queries>
     <application
         android:name="dev.astrava.app.AstravaApplication"
-        android:allowNativeHeapPointerTagging="false"
         android:allowBackup="false"
         android:label="ASTRA"
         android:icon="@mipmap/ic_launcher"
@@ -28,21 +20,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Disposable process that opens the installed game's libraries for the runtime test. -->
         <service
             android:name="dev.astrava.host.GameHostService"
             android:exported="false"
             android:process=":gamehost" />
-
-        <!-- Lets the user hand one imported pack to Minecraft; nothing else is reachable. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.packs"
             android:exported="false"
             android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/pack_share_paths" />
         </provider>
     </application>

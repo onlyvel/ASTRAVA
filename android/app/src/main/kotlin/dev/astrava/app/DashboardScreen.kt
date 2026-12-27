@@ -178,7 +178,7 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
 private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, onClick: () -> Unit) {
     val installed = minecraft.state == MinecraftIntegration.State.INSTALLED
     val (title, caption) = when {
-        installed -> "OPEN MINECRAFT APP" to "Leaves ASTRA and opens Minecraft"
+        installed -> "LAUNCH MINECRAFT" to ""
         minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> "GET MINECRAFT" to "Opens Google Play"
         minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
         else -> "CHECK AGAIN" to "Re-reads the installed game"
@@ -221,11 +221,13 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.padding(end = 8.dp)) {
                     Text(title, color = Astrava.Midnight, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (busy) "Sending request…" else caption,
-                        color = Astrava.Elevated,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (busy || caption.isNotBlank()) {
+                        Text(
+                            if (busy) "Starting…" else caption,
+                            color = Astrava.Elevated,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }

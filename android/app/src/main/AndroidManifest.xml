@@ -4,8 +4,13 @@
         <package android:name="com.mojang.minecraftpe" />
     </queries>
 
+    <!-- allowNativeHeapPointerTagging: the game's native library alters the top byte of
+         heap pointers, which Android's tagging treats as corruption and aborts on while
+         the library loads in :gamehost. Android only offers this switch per app.
+         https://source.android.com/docs/security/test/tagged-pointers -->
     <application
         android:name="dev.astrava.app.AstravaApplication"
+        android:allowNativeHeapPointerTagging="false"
         android:allowBackup="false"
         android:label="ASTRA"
         android:icon="@mipmap/ic_launcher"

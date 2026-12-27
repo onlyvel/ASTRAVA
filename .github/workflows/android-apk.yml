@@ -91,10 +91,10 @@ jobs:
             keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass android -keypass android \
               -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          TARGET="${ANDROID_USER_HOME:-$HOME/.android}"
-          mkdir -p "$TARGET"
-          cp "$KEY" "$TARGET/debug.keystore"
-          keytool -list -v -keystore "$KEY" -storepass android | grep -F "SHA256:"
+          # Name the folder: left to itself the Android plugin may look elsewhere.
+          mkdir -p "$HOME/.android"
+          cp "$KEY" "$HOME/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
 
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
@@ -109,7 +109,11 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           test -x "$BUILD_TOOLS/apksigner"
           test -x "$BUILD_TOOLS/aapt"
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_PATH"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_PATH" | tee /tmp/apk-certs.txt
+          EXPECTED="$(keytool -list -v -keystore "$HOME/.astrava-signing/debug.keystore" -storepass android \
+            | sed -n 's/.*SHA256: *//p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
+          test -n "$EXPECTED"
+          grep -F "certificate SHA-256 digest: $EXPECTED" /tmp/apk-certs.txt
           "$BUILD_TOOLS/aapt" dump badging "$APK_PATH" | tee /tmp/apk-badging.txt
           grep -F "package: name='dev.astrava.launcher'" /tmp/apk-badging.txt
           sha256sum "$APK_PATH"

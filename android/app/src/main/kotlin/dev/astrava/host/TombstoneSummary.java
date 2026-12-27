@@ -10,8 +10,8 @@ import java.util.List;
  * {@code tombstone.proto}; only the fields used here are decoded.
  */
 final class TombstoneSummary {
-    private static final int MAX_FRAMES = 24;
-    private static final int MAX_LOG_LINES = 15;
+    private static final int MAX_FRAMES = 16;
+    private static final int MAX_LOG_LINES = 12;
     private static final int MAX_TEXT = 160;
     private static final int PRIORITY_WARNING = 5;
 
@@ -54,7 +54,11 @@ final class TombstoneSummary {
             for (Field message : all(parse(tombstone, buffer.start, buffer.end), 2)) {
                 List<Field> m = parse(tombstone, message.start, message.end);
                 if (number(tombstone, m, 4) < PRIORITY_WARNING) continue;
-                log.add("  " + text(tombstone, m, 5) + ": " + clip(text(tombstone, m, 6)));
+                String tag = text(tombstone, m, 5);
+                String line = clip(text(tombstone, m, 6));
+                // Every app process logs these; they say nothing about the crash.
+                if (tag.equals("ziparchive") || line.contains("avc: ")) continue;
+                log.add("  " + tag + ": " + line);
             }
         }
         if (!log.isEmpty()) {

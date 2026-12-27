@@ -251,3 +251,98 @@ internal fun AboutScreen(core: CoreInfo) {
         }
     }
 }
+
+
+/**
+ * Honest in-app host landing page. The current Android build has no supported
+ * Minecraft embedding API, so this screen must not pretend to render the game.
+ */
+@Composable
+internal fun GameHostScreen(
+    minecraft: dev.astrava.platform.MinecraftIntegration.Status,
+    onLaunchExternal: () -> Unit
+) {
+    var showRuntimeReport by androidx.compose.runtime.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+    ) {
+        PageHeader(
+            AstravaIcons.Play,
+            "Game Host",
+            "Run Minecraft inside the ASTRA workspace."
+        ) {
+            StatusChip("Host integration unavailable", Tone.NEUTRAL)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val stacked = maxWidth / LocalDensity.current.fontScale < 560.dp
+            val details: @Composable (Modifier) -> Unit = { modifier ->
+                SectionCard("In-app runtime", modifier, AstravaIcons.Cube) {
+                    Text(
+                        "Minecraft is not running inside ASTRA. The installed Bedrock app " +
+                            "does not expose a verified embedding interface to this launcher.",
+                        color = Astrava.White,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    DataRow("Game package", "com.mojang.minecraftpe")
+                    DataRow("Detected version", minecraft.versionName ?: "Not detected")
+                    DataRow("Rendering surface", "Not connected")
+                    DataRow("Native compatibility", "Unverified")
+                    DataRow("Game data", "Kept separate")
+                    SecondaryButton(
+                        "RUN STATIC RUNTIME CHECK",
+                        { showRuntimeReport = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = AstravaIcons.Code
+                    )
+                    if (showRuntimeReport) {
+                        RuntimeTestDialog(onDismiss = { showRuntimeReport = false })
+                    }
+                }
+            }
+            val explanation: @Composable (Modifier) -> Unit = { modifier ->
+                SectionCard("What is needed", modifier, AstravaIcons.About) {
+                    Text(
+                        "A real in-app host needs a supported game-host interface or an " +
+                            "authorized runtime integration, plus a renderer that can attach " +
+                            "to ASTRA's Android surface. Loading game libraries into an " +
+                            "ordinary app process is not a substitute.",
+                        color = Astrava.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    PrimaryButton(
+                        "OPEN OFFICIAL MINECRAFT APP",
+                        onLaunchExternal,
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = AstravaIcons.External,
+                        enabled = minecraft.state == dev.astrava.platform.MinecraftIntegration.State.INSTALLED
+                    )
+                    Text(
+                        "This action leaves ASTRA and opens the separate Minecraft app.",
+                        color = Astrava.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            if (stacked) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+                ) {
+                    details(Modifier.fillMaxWidth())
+                    explanation(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)
+                ) {
+                    details(Modifier.weight(1.1f).fillMaxHeight())
+                    explanation(Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+    }
+}

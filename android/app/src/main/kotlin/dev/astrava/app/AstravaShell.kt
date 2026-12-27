@@ -61,6 +61,7 @@ internal enum class AstravaSection(
     val enabled: Boolean = true
 ) {
     HOME("Home", "Home", AstravaIcons.Home, NavGroup.PLAY),
+    GAME_HOST("Game Host", "Host", AstravaIcons.Play, NavGroup.PLAY),
     LAUNCHER("Launcher", "Launcher", AstravaIcons.Projects, NavGroup.PLAY),
     RESOURCES("Resources", "Resources", AstravaIcons.Resources, NavGroup.PLAY),
     MODS("Mod Manager", "Mods", AstravaIcons.Mods, NavGroup.TOOLS),

@@ -16,10 +16,10 @@ import android.provider.Settings
 object MinecraftIntegration {
 
     /**
-     * CONNECTED means Android can launch the installed game for ASTRA. It does
-     * not mean that any ASTRA code runs inside Minecraft; none does.
+     * INSTALLED means Android can open the game for ASTRA, nothing more. There is
+     * deliberately no "connected" state: no ASTRA code runs inside Minecraft.
      */
-    enum class State { CONNECTED, NOT_INSTALLED, UNSUPPORTED, ERROR }
+    enum class State { INSTALLED, NOT_INSTALLED, UNSUPPORTED, ERROR }
 
     data class Status(
         val state: State,
@@ -37,8 +37,8 @@ object MinecraftIntegration {
             val info = packages.getPackageInfo(MinecraftLaunchManager.MINECRAFT_PACKAGE, 0)
             val application = info.applicationInfo
             val found = Status(
-                state = State.CONNECTED,
-                detail = "Installed and ready to launch.",
+                state = State.INSTALLED,
+                detail = "Opens as its own app. No ASTRA client is connected.",
                 versionName = info.versionName,
                 versionCode = info.versionCodeCompat(),
                 architecture = architectureName(application?.nativeLibraryDir)

@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
         refreshMinecraftStatus()
         val status = minecraft
         when {
-            status.state == MinecraftIntegration.State.CONNECTED -> launchMinecraft()
+            status.state == MinecraftIntegration.State.INSTALLED -> launchMinecraft()
             status.state == MinecraftIntegration.State.NOT_INSTALLED -> {
                 if (!MinecraftIntegration.openStorePage(this)) {
                     launchNotice = Notice("No store or browser can open the Minecraft page.", Tone.ERROR)

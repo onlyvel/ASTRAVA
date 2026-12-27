@@ -24,6 +24,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Disposable process that opens the installed game's libraries for the runtime test. -->
+        <service
+            android:name="dev.astrava.host.GameHostService"
+            android:exported="false"
+            android:process=":gamehost" />
+
         <!-- Lets the user hand one imported pack to Minecraft; nothing else is reachable. -->
         <provider
             android:name="androidx.core.content.FileProvider"

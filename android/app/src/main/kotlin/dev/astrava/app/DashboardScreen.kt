@@ -26,6 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,7 +139,7 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
         }
         Spacer(Modifier.height(14.dp))
         // While nothing has happened yet, say what is blocking the launch.
-        val idleBlocked = state.minecraft.state != MinecraftIntegration.State.CONNECTED &&
+        val idleBlocked = state.minecraft.state != MinecraftIntegration.State.INSTALLED &&
             state.launchNotice.tone == Tone.NEUTRAL
         val message: @Composable (Modifier) -> Unit = { modifier ->
             Text(
@@ -172,9 +176,9 @@ private fun LaunchHero(state: DashboardState, onLaunch: () -> Unit, height: Dp, 
 /** The one primary action of the app: larger than any other control. */
 @Composable
 private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, onClick: () -> Unit) {
-    val connected = minecraft.state == MinecraftIntegration.State.CONNECTED
+    val installed = minecraft.state == MinecraftIntegration.State.INSTALLED
     val (title, caption) = when {
-        connected -> "LAUNCH MINECRAFT" to "Opens the installed game"
+        installed -> "LAUNCH MINECRAFT" to "Opens the Minecraft app"
         minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> "GET MINECRAFT" to "Opens Google Play"
         minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
         else -> "CHECK AGAIN" to "Re-reads the installed game"
@@ -205,7 +209,7 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
                     } else {
                         Icon(
                             when {
-                                connected -> AstravaIcons.Play
+                                installed -> AstravaIcons.Play
                                 minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> AstravaIcons.External
                                 minecraft.disabled -> AstravaIcons.External
                                 else -> AstravaIcons.Refresh
@@ -283,11 +287,11 @@ private fun ActionTile(
 @Composable
 private fun MinecraftPanel(state: DashboardState, modifier: Modifier) {
     val minecraft = state.minecraft
-    val connected = minecraft.state == MinecraftIntegration.State.CONNECTED
+    val installed = minecraft.state == MinecraftIntegration.State.INSTALLED
     SectionCard("Minecraft integration", modifier, AstravaIcons.Cube) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(
-                if (connected) AstravaIcons.Check else AstravaIcons.Alert,
+                if (installed) AstravaIcons.Check else AstravaIcons.Alert,
                 38.dp,
                 minecraft.state.tone().color()
             )
@@ -302,18 +306,26 @@ private fun MinecraftPanel(state: DashboardState, modifier: Modifier) {
         DataRow("Send packs", if (minecraft.acceptsPacks) "Available" else "Not available")
         DataRow("In-game client", "Not available")
         DataRow("Game files", "Never modified")
+        if (installed) {
+            var testing by rememberSaveable { mutableStateOf(false) }
+            SecondaryButton(
+                "TEST IN-APP RUNTIME", { testing = true },
+                modifier = Modifier.fillMaxWidth(), icon = AstravaIcons.Code
+            )
+            if (testing) RuntimeTestDialog(onDismiss = { testing = false })
+        }
     }
 }
 
 private fun MinecraftIntegration.State.label(): String = when (this) {
-    MinecraftIntegration.State.CONNECTED -> "Connected"
+    MinecraftIntegration.State.INSTALLED -> "Installed"
     MinecraftIntegration.State.NOT_INSTALLED -> "Not installed"
     MinecraftIntegration.State.UNSUPPORTED -> "Unsupported"
     MinecraftIntegration.State.ERROR -> "Error"
 }
 
 private fun MinecraftIntegration.State.tone(): Tone =
-    if (this == MinecraftIntegration.State.CONNECTED) Tone.SUCCESS else Tone.ERROR
+    if (this == MinecraftIntegration.State.INSTALLED) Tone.SUCCESS else Tone.ERROR
 
 @Composable
 private fun LibraryOverview(state: DashboardState, onNavigate: (AstravaSection) -> Unit, modifier: Modifier) {

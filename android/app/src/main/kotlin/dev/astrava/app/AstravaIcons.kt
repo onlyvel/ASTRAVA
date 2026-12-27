@@ -30,6 +30,7 @@ internal object AstravaIcons {
     val Edit = icon("Edit", "M4,20 V16 L15,5 L19,9 L8,20 Z M13,7 L17,11")
     val Trash = icon("Trash", "M4,7 H20 M9,7 V4 H15 V7 M6,7 L7,20 H17 L18,7 M10,11 V16 M14,11 V16")
     val Chevron = icon("Chevron", "M9,5 L16,12 L9,19")
+    val ChevronDown = icon("ChevronDown", "M5,9 L12,16 L19,9")
     val Cube = icon("Cube", "M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M4,7.5 L12,12 L20,7.5 M12,12 V21")
     val Code = icon("Code", "M8,7 L3,12 L8,17 M16,7 L21,12 L16,17 M13.5,5 L10.5,19")
     val Person = icon("Person", "M9,4 H15 V10 H9 Z M4,20 V16 L8,13.5 H16 L20,16 V20 Z")

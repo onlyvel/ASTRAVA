@@ -58,7 +58,7 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
     val leaves = Path()
     val leafLight = Path()
     // Trees stay on the open right-hand side, away from the headline.
-    var column = (columns * 0.5f).toInt()
+    var column = (columns * 0.56f).toInt()
     var spacing = 9
     while (column < columns - 4) {
         val ground = topOf(column, 2.4f, 1.1f, 4.4f)
@@ -81,7 +81,7 @@ internal fun Modifier.voxelScenery(): Modifier = drawWithCache {
         endY = height
     )
     val moonSize = block * 3f
-    val moon = Offset(width * 0.86f, height * 0.13f)
+    val moon = Offset(width * 0.56f, height * 0.2f)
     val halo = Brush.radialGradient(
         listOf(Astrava.Silver.copy(alpha = 0.3f), Color.Transparent),
         center = Offset(moon.x + moonSize / 2f, moon.y + moonSize / 2f),

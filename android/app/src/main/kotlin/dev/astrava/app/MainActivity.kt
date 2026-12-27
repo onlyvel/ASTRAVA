@@ -17,10 +17,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -307,19 +311,23 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AstravaShell(onImportResource: () -> Unit, onSavePack: (String, String) -> Unit) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
-        BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop().safeDrawingPadding()) {
-            val compact = maxWidth < 840.dp || maxHeight < 480.dp
-            val edge = if (compact) 8.dp else 14.dp
-            Row(
-                Modifier.fillMaxSize().padding(edge),
-                horizontalArrangement = Arrangement.spacedBy(edge)
-            ) {
+        BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop()) {
+            val compact = maxWidth < 900.dp || maxHeight < 500.dp
+            val edge = if (compact) 12.dp else 20.dp
+            Row(Modifier.fillMaxSize()) {
                 Sidebar(selected = selected, compact = compact, onSelect = { selected = it })
                 Column(
-                    Modifier.weight(1f).fillMaxHeight(),
+                    Modifier.weight(1f).fillMaxHeight()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)
+                        )
+                        .padding(start = edge, end = edge, top = 10.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TopBar(selected.title, coreStatus, coreTone)
+                    // A healthy core is reported on Home; trouble is reported everywhere.
+                    if (coreTone != Tone.SUCCESS && selected != AstravaSection.HOME) {
+                        StatusChip(coreStatus, coreTone)
+                    }
                     AnimatedContent(
                         targetState = selected,
                         modifier = Modifier.weight(1f),
@@ -396,7 +404,6 @@ class MainActivity : ComponentActivity() {
         return DashboardState(
             coreStatus = coreStatus,
             coreTone = coreTone,
-            coreVersion = coreInfo.version,
             minecraft = minecraft,
             launchNotice = launchNotice,
             projectCount = projectItems.size.takeIf { projectsKnown },

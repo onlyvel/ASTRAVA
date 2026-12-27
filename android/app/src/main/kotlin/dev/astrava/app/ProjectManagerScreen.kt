@@ -1,8 +1,6 @@
 package dev.astrava.app
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,9 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -59,23 +55,34 @@ internal fun ProjectManagerScreen(
     val active = projects.firstOrNull { it.optString("id") == activeProjectId }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.Projects, "Project Workspace", "Local ASTRA project records and sessions.") {
+        PageHeader("Projects", "Local ASTRA project records and sessions") {
             IconAction(AstravaIcons.Refresh, "Refresh projects", onRefresh, enabled = !loading)
             PrimaryButton("NEW PROJECT", { showCreate = true }, icon = AstravaIcons.Add)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val twoPane = maxWidth >= 600.dp
             val paneHeight = maxOf(maxHeight, 220.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-                LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
                     if (notice != null) {
-                        item(key = "notice") { NoticeBanner(notice, onDismissNotice) }
+                        item(key = "notice") {
+                            Column(Modifier.padding(bottom = 8.dp)) { NoticeBanner(notice, onDismissNotice) }
+                        }
                     }
                     if (loadState is LoadState.Failed && projects.isNotEmpty()) {
-                        item(key = "stale") { NoticeBanner(Notice(loadState.message, Tone.ERROR)) }
+                        item(key = "stale") {
+                            Column(Modifier.padding(bottom = 8.dp)) {
+                                NoticeBanner(Notice(loadState.message, Tone.ERROR))
+                            }
+                        }
                     }
                     if (!twoPane && activeProjectId != null) {
-                        item(key = "session") { SessionPanel(active, activeProjectId, projects.size, onClose, Modifier.fillMaxWidth()) }
+                        item(key = "session") {
+                            Column(Modifier.padding(bottom = 8.dp).astravaPanel().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Session(active, activeProjectId, projects.size, onClose)
+                            }
+                        }
                     }
                     if (projects.isEmpty()) {
                         item(key = "state") {
@@ -83,10 +90,14 @@ internal fun ProjectManagerScreen(
                                 Modifier.fillParentMaxWidth().heightIn(min = paneHeight))
                         }
                     } else {
-                        items(projects, key = { it.optString("id") }) { project ->
+                        itemsIndexed(projects, key = { _, item -> item.optString("id") }) { index, project ->
                             val id = project.optString("id")
                             ProjectCard(
                                 project = project,
+                                modifier = Modifier.sheetRow(
+                                    first = index == 0, last = index == projects.lastIndex,
+                                    marked = id == activeProjectId
+                                ),
                                 active = id == activeProjectId,
                                 canOpen = activeProjectId == null,
                                 onOpen = { onOpen(id) },
@@ -97,11 +108,9 @@ internal fun ProjectManagerScreen(
                     }
                 }
                 if (twoPane) {
-                    SessionPanel(
-                        active, activeProjectId, projects.size, onClose,
-                        Modifier.width(236.dp).fillMaxHeight(),
-                        scrollable = true
-                    )
+                    SidePane(Modifier.width(216.dp).fillMaxHeight()) {
+                        Session(active, activeProjectId, projects.size, onClose)
+                    }
                 }
             }
         }
@@ -197,49 +206,38 @@ private fun ProjectState(loadState: LoadState, onRefresh: () -> Unit, onCreate: 
     }
 }
 
+/** The open session, or how to open one. */
 @Composable
-private fun SessionPanel(
-    project: JSONObject?,
-    activeProjectId: String?,
-    projectCount: Int,
-    onClose: () -> Unit,
-    modifier: Modifier,
-    // Only the side pane scrolls by itself. Inside the list the panel must not:
-    // a scroll container nested in a LazyColumn item crashes at measure time.
-    scrollable: Boolean = false
-) {
+private fun Session(project: JSONObject?, activeProjectId: String?, projectCount: Int, onClose: () -> Unit) {
     val open = activeProjectId != null
-    val scroll = rememberScrollState()
-    Column(
-        modifier.astravaPanel()
-            .then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        StatusChip(if (open) "Session open" else "No session", if (open) Tone.SUCCESS else Tone.NEUTRAL)
-        if (open) {
-            Text(
-                project?.optString("name") ?: "Active project",
-                color = Astrava.White, style = MaterialTheme.typography.titleLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis
-            )
-            val description = project?.optString("description").orEmpty()
-            if (description.isNotBlank()) {
-                Text(description, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-            SecondaryButton("CLOSE SESSION", onClose, Modifier.fillMaxWidth(), icon = AstravaIcons.Close)
-            project?.let {
+    SectionHeading("Session")
+    StatusChip(if (open) "Open" else "None open", if (open) Tone.SUCCESS else Tone.NEUTRAL)
+    if (open) {
+        Text(
+            project?.optString("name") ?: "Active project",
+            color = Astrava.White, style = MaterialTheme.typography.titleLarge,
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        val description = project?.optString("description").orEmpty()
+        if (description.isNotBlank()) {
+            Text(description, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        SecondaryButton("CLOSE SESSION", onClose, Modifier.fillMaxWidth(), icon = AstravaIcons.Close)
+        project?.let {
+            Column {
                 DataRow("Created", dateOf(it, "created_at_unix"))
-                DataRow("Updated", dateOf(it, "updated_at_unix"))
+                DataRow("Updated", dateOf(it, "updated_at_unix"), divider = false)
             }
-        } else {
-            Text(
-                "Open a project to make it the active session. Only one session can be open at a time.",
-                color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
-            )
+        }
+    } else {
+        Text(
+            "One project can be open at a time.",
+            color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
+        )
+        Column {
             DataRow("Saved projects", projectCount.toString())
-            DataRow("Stored", "On this device")
+            DataRow("Stored", "On this device", divider = false)
         }
     }
 }
@@ -252,6 +250,7 @@ private fun dateOf(project: JSONObject, key: String): String {
 @Composable
 private fun ProjectCard(
     project: JSONObject,
+    modifier: Modifier,
     active: Boolean,
     canOpen: Boolean,
     onOpen: () -> Unit,
@@ -259,11 +258,8 @@ private fun ProjectCard(
     onDelete: () -> Unit
 ) {
     val name = project.optString("name", "Unnamed project")
-    val edge by animateColorAsState(if (active) Astrava.Silver.copy(alpha = 0.7f) else Astrava.Line, label = "edge")
     Row(
-        Modifier.fillMaxWidth().clip(Astrava.ItemShape).background(Astrava.PanelFill)
-            .border(1.dp, edge, Astrava.ItemShape)
-            .padding(10.dp),
+        modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -277,34 +273,33 @@ private fun ProjectCard(
                 style = MaterialTheme.typography.headlineSmall
             )
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(name, color = Astrava.White, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                project.optString("description").ifBlank { "No description" },
-                color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            val description = project.optString("description")
+            if (description.isNotBlank()) {
+                Text(description, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
                 if (active) {
-                    "SESSION OPEN"
+                    "Session open"
                 } else if (project.optLong("last_opened_at_unix", 0L) > 0L) {
-                    "OPENED ${dateOf(project, "last_opened_at_unix").uppercase()}"
+                    "Opened ${dateOf(project, "last_opened_at_unix")}"
                 } else {
-                    "CREATED ${dateOf(project, "created_at_unix").uppercase()}"
+                    "Created ${dateOf(project, "created_at_unix")}"
                 },
                 color = if (active) Astrava.Success else Astrava.Silver,
-                style = MaterialTheme.typography.labelSmall, maxLines = 1
+                style = MaterialTheme.typography.bodySmall, maxLines = 1
             )
         }
         Spacer(Modifier.width(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (canOpen) {
-                SecondaryButton("OPEN", onOpen)
-            }
-            IconAction(AstravaIcons.Edit, "Rename", onRename)
-            IconAction(AstravaIcons.Trash, "Delete", onDelete, enabled = !active, tint = Astrava.Danger)
+        if (canOpen) {
+            SecondaryButton("OPEN", onOpen)
+            Spacer(Modifier.width(4.dp))
         }
+        IconAction(AstravaIcons.Edit, "Rename", onRename)
+        IconAction(AstravaIcons.Trash, "Delete", onDelete, enabled = !active, tint = Astrava.Danger)
     }
 }

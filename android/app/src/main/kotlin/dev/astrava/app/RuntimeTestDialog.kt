@@ -42,8 +42,8 @@ internal fun RuntimeTestDialog(onDismiss: () -> Unit) {
         confirmEnabled = !running
     ) {
         Text(
-            "Checks whether ASTRA can open the installed Minecraft's code and libraries. " +
-                "It does not start the game or change any game file.",
+            "Reads the installed Minecraft's package, library list and assets. It does not " +
+                "load or start the game, or change any game file.",
             color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
         )
         Text(

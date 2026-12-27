@@ -11,13 +11,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * Single source of truth for ASTRA colors, gradients, shapes and type.
- * Corners are chamfered to echo the angular geometry of the emblem.
+ * Corners are chamfered and accents slanted to echo the angular geometry of the emblem.
  */
 internal object Astrava {
     val Midnight = Color(0xFF0B1221)
@@ -32,21 +34,34 @@ internal object Astrava {
     val Success = Color(0xFF9FC8B4)
     val Danger = Color(0xFFDDA9B5)
 
-    val PanelFill = Brush.verticalGradient(listOf(Color(0xFF152139), Color(0xFF0F172A)))
+    /** Separators inside a surface; surfaces are divided by lines, not by more boxes. */
+    val Hairline = Color(0x1FC1D3DB)
+    val Rail = Color(0xFF0D1526)
+
+    val SheetFill = Brush.verticalGradient(listOf(Color(0xF5142036), Color(0xF50F172A)))
     val RaisedFill = Brush.verticalGradient(listOf(Secondary, Elevated))
     val Edge = Brush.linearGradient(listOf(LineBright, Line, Line))
     val SilverFill = Brush.verticalGradient(listOf(White, Silver))
     val SilverPressed = Brush.verticalGradient(listOf(Silver, Color(0xFF9FB3BF)))
 
-    val PanelShape = CutCornerShape(topStart = 3.dp, topEnd = 16.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
-    val ItemShape = CutCornerShape(topStart = 3.dp, topEnd = 10.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
-    val ButtonShape = CutCornerShape(topStart = 9.dp, topEnd = 3.dp, bottomEnd = 9.dp, bottomStart = 3.dp)
-    val TileShape = CutCornerShape(7.dp)
-    val ChipShape = CutCornerShape(4.dp)
+    val PanelShape = CutCornerShape(topStart = 0.dp, topEnd = 16.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+    val ItemShape = CutCornerShape(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+    val ButtonShape = CutCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomEnd = 10.dp, bottomStart = 2.dp)
+    val TileShape = CutCornerShape(topStart = 7.dp, topEnd = 2.dp, bottomEnd = 7.dp, bottomStart = 2.dp)
+    val ChipShape = CutCornerShape(3.dp)
 
-    /** Minimum height and width of anything the user taps. */
-    val TouchTarget = 44.dp
-    val Gap = 10.dp
+    /** Android's minimum height and width for anything the user taps. */
+    val TouchTarget = 48.dp
+    val Gap = 12.dp
+
+    /**
+     * Chakra Petch (SIL Open Font License, see assets/licenses) carries titles and
+     * actions; its cut terminals match the emblem. Running text stays in the system font.
+     */
+    val Display = FontFamily(
+        Font(R.font.chakra_petch_semibold, FontWeight.SemiBold),
+        Font(R.font.chakra_petch_bold, FontWeight.Bold)
+    )
 }
 
 private val AstravaColorScheme = darkColorScheme(
@@ -81,19 +96,23 @@ private val AstravaColorScheme = darkColorScheme(
 private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
 
+private fun display(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) =
+    style(size, line, weight, spacing).copy(fontFamily = Astrava.Display)
+
 private val AstravaTypography = Typography(
-    displaySmall = style(28, 32, FontWeight.Black, 2.0),
-    headlineMedium = style(24, 28, FontWeight.Black, 1.5),
-    headlineSmall = style(20, 26, FontWeight.Bold, 0.3),
-    titleLarge = style(18, 23, FontWeight.Bold, 0.2),
+    displayLarge = display(48, 50, FontWeight.Bold, 3.0),
+    displaySmall = display(32, 36, FontWeight.Bold, 2.0),
+    headlineMedium = display(26, 30, FontWeight.Bold, 0.5),
+    headlineSmall = display(20, 25, FontWeight.SemiBold, 0.3),
+    titleLarge = display(21, 25, FontWeight.SemiBold, 0.3),
     titleMedium = style(15, 20, FontWeight.SemiBold),
-    titleSmall = style(13, 18, FontWeight.SemiBold),
-    bodyLarge = style(14, 20),
-    bodyMedium = style(13, 18),
-    bodySmall = style(11, 15),
-    labelLarge = style(12, 16, FontWeight.Bold, 0.8),
-    labelMedium = style(11, 14, FontWeight.Medium, 0.2),
-    labelSmall = style(10, 13, FontWeight.Bold, 1.4)
+    titleSmall = style(14, 18, FontWeight.SemiBold),
+    bodyLarge = style(15, 21),
+    bodyMedium = style(13, 19),
+    bodySmall = style(12, 16),
+    labelLarge = display(14, 18, FontWeight.SemiBold, 0.8),
+    labelMedium = style(12, 15, FontWeight.Medium, 0.1),
+    labelSmall = display(11, 14, FontWeight.SemiBold, 1.4)
 )
 
 @Composable

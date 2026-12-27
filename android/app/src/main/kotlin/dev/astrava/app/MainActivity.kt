@@ -342,6 +342,10 @@ class MainActivity : ComponentActivity() {
     ) {
         when (section) {
             AstravaSection.HOME -> HomeDashboard(dashboardState(), onLaunch = { onLaunchAction() }, onNavigate = onNavigate)
+            AstravaSection.GAME_HOST -> GameHostScreen(
+                minecraft = minecraft,
+                onLaunchExternal = { onLaunchAction() }
+            )
             AstravaSection.LAUNCHER -> ProjectManagerScreen(
                 projects = projectItems,
                 activeProjectId = activeProjectId,

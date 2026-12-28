@@ -372,79 +372,30 @@ def import_pack():
 
 
 def main():
+    """Short check: page content scrolls, keeps its offset bounds and stays tappable."""
     os.makedirs(OUT, exist_ok=True)
-    build_stub()
     install(APK)
     sh("settings put secure immersive_mode_confirmations confirmed")
-    sh("settings put secure show_ime_with_hard_keyboard 0")
     sh("settings put global hide_error_dialogs 1")
     sh("logcat -c")
     try:
-        # Empty states first, with no Minecraft installed.
-        start("phone-914x411")
-        shot("a1-home-not-installed")
-        for name in ("launcher", "resources"):
+        start("narrow-640x360")
+        for name in ("device", "overlay", "settings", "about"):
             if navigate(SECTIONS[name]):
-                shot(f"a2-{name}-empty")
-
-        install("stub/stub.apk")
-        make_pack()
-        start("phone-914x411")
-        if navigate(SECTIONS["resources"]):
-            import_pack()
-            if tap("USE"):
-                shot("a3-dialog-transfer")
-                tap("CANCEL")
-        if navigate(SECTIONS["launcher"]):
-            create_project("Skyblock")
-            create_project("Castle")
-            tap("OPEN")
-            time.sleep(2)
-            if tap("NEW PROJECT"):
-                shot("a4-dialog-create")
-                hide_keyboard()
-                tap("CANCEL")
-            deletes = [b for _, d, b in nodes() if d == "Delete"]
-            if deletes:
-                tap_box(max(deletes, key=lambda b: b[1]))
-                shot("a5-dialog-delete")
-                tap("CANCEL")
-        if navigate(SECTIONS["host"]):
-            if tap("RUN STATIC RUNTIME CHECK", contains=True):
-                time.sleep(6)
-                shot("a6-dialog-runtime")
-                tap("CANCEL")
-
-        tour("phone-914x411", "p")
-        tour("tablet-1280x800", "t")
-        tour("small-800x360", "s")
-        tour("narrow-640x360", "n")
-
-        sh("settings put system font_scale 1.3")
-        start("small-800x360")
-        shot("f-home")
-        for name in ("launcher", "resources", "host", "device"):
-            if navigate(SECTIONS[name]):
-                shot(f"f-{name}")
-        sh("settings put system font_scale 1.0")
-
-        for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-            sh(f"settings put global {key} 1")
-        start("phone-914x411")
-        time.sleep(3)
-        shot("m-home-moving")
-        width, height = screen()
-        sh(f"input tap {int(width * 0.74)} {int(height * 0.34)}")
-        time.sleep(2)
-        shot("m-home-tapped")
-        log("ALIVE with animation: " + str(bool(sh("pidof dev.astrava.launcher").strip())))
-        for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-            sh(f"settings put global {key} 0")
-
-        start("phone-914x411")
-        if tap("LAUNCH MINECRAFT", contains=True):
-            time.sleep(4)
-            log("TOP after launch: " + top())
+                shot(f"v-{name}-top")
+                swipe(0.55, 0.85, 0.3)
+                shot(f"v-{name}-up")
+                swipe(0.55, 0.85, 0.2)
+                swipe(0.55, 0.85, 0.2)
+                shot(f"v-{name}-end")
+                swipe(0.55, 0.4, 0.95)
+                swipe(0.55, 0.4, 0.95)
+                swipe(0.55, 0.4, 0.95)
+                shot(f"v-{name}-back")
+        if navigate(SECTIONS["overlay"]):
+            swipe(0.55, 0.85, 0.3)
+            log("tap after scroll: " + str(tap("GO TO HOME")))
+            shot("v-after-tap")
     except Exception:
         log(traceback.format_exc())
     log("CRASHES: " + sh("logcat -d -b crash")[-4000:])

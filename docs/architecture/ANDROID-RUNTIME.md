@@ -112,3 +112,19 @@ A second source-level pass inspected upstream `MinecraftRuntimePreparer`, `GameP
 **Important consequence for ASTRA's earlier crash:** the failed ASTRA experiment attempted to load the game's native library without reproducing this complete preparation and native-bridge sequence. The upstream code confirms that a plain `System.loadLibrary` or direct `dlopen` is not an equivalent test. It does not establish that copying upstream's native bridge would be safe, legal, or compatible with the user's exact installed build.
 
 **Next implementation gate:** inspect the native `gxcore` source and its license/provenance, all submodule and bundled-library notices, the exact upstream version-support mapping, and the manifest/application integration. Do not add a native bridge or game library to ASTRA until those checks pass. No runtime code should be changed on the basis of this source inspection alone.
+
+
+### Native bridge and binary provenance review (2026-12-28)
+
+The native dependency review found an important limitation:
+
+- The upstream repository's `app/src/main/cpp/CMakeLists.txt` builds the visible `preloader`, `libHttpClient`, and `worldtools` subprojects. It does not build `gxcore` from source in that CMake project.
+- The repository tracks `libgxcore.so` as a prebuilt ARM64 native library (about 11 MB in the inspected tree), alongside prebuilt `libPlayFabMultiplayer.so` and `libinbuiltmods.so`. The corresponding source/build provenance for `gxcore` was not found in the public repository tree during this review.
+- `GxCoreLibraryBundle.kt` treats `libgxcore.so` as a ZIP-like bundle and extracts named runtime components from it. This confirms that the visible Kotlin helper is only a bundle reader; it does not provide the native implementation or its source license.
+- `NativeBridgeHelper.loadMinecraftRuntime()` calls an external JNI symbol implemented by that opaque binary. Without source provenance, build inputs, and a clear redistribution/reuse license, ASTRA cannot safely adopt or reproduce this bridge.
+- The preloader is a Git submodule pinned to commit `cc08b40a31471d3e2dedb267f5f17b28da2b0604`. Its public repository metadata still has no declared license and its inspected root tree did not expose a LICENSE/NOTICE file. The libHttpClient submodule is separately pinned and also needs a complete license/notice audit before reuse.
+- The upstream app's checked-in native binary directory currently exposes only `arm64-v8a` in the inspected tree. That aligns with the upstream ARM64 requirement but is not a ready-made multi-ABI solution for ASTRA's current ABI filters.
+
+**Decision:** do not copy or redistribute `libgxcore.so`, `libPlayFabMultiplayer.so`, or other prebuilt game/runtime binaries into ASTRA. Do not attempt to reconstruct the missing JNI bridge by guessing its ABI. Keep the current ASTRA runtime boundary unchanged while seeking documented permission/provenance or an independently implementable, legally reusable path.
+
+**Remaining research items:** obtain the `gxcore` source and license from its maintainers, audit the exact libHttpClient submodule commit and its notices, and establish an explicit compatibility statement for Minecraft 1.26.71.1. Until then, LeviLauncher remains a valuable architectural reference but not a dependency ASTRA can integrate.

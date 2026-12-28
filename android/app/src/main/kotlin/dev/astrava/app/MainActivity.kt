@@ -419,11 +419,16 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AstravaShell(onImport: () -> Unit, onSaveCopy: (String, String) -> Unit) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
+        // A finished library message belongs to the page it appeared on.
+        fun select(section: AstravaSection) {
+            if (section != selected && resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
+            selected = section
+        }
         BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop()) {
             val compact = maxWidth < 900.dp || maxHeight < 500.dp
             val edge = if (compact) 12.dp else 20.dp
             Row(Modifier.fillMaxSize()) {
-                Sidebar(selected = selected, compact = compact, onSelect = { selected = it })
+                Sidebar(selected = selected, compact = compact, onSelect = { select(it) })
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
                         .windowInsetsPadding(
@@ -442,7 +447,7 @@ class MainActivity : ComponentActivity() {
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) },
                         label = "section"
                     ) { section ->
-                        SectionContent(section, onImport, onSaveCopy) { selected = it }
+                        SectionContent(section, onImport, onSaveCopy) { select(it) }
                     }
                 }
             }

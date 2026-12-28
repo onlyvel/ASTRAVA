@@ -17,6 +17,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -519,6 +521,7 @@ internal fun PageHeader(
 
 // ---------------------------------------------------------------- dialogs
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AstravaDialog(
     title: String,
@@ -529,6 +532,8 @@ internal fun AstravaDialog(
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
     dismissLabel: String = "CANCEL",
+    // Extra buttons beside the confirm one; closing then moves to the title bar.
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -555,19 +560,22 @@ internal fun AstravaDialog(
                 Icon(icon, contentDescription = null, tint = if (destructive) Astrava.Danger else Astrava.Silver,
                     modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
-                Text(title, modifier = Modifier.semantics { heading() }, color = Astrava.White,
+                Text(title, modifier = Modifier.weight(1f).semantics { heading() }, color = Astrava.White,
                     style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (actions != null) IconAction(AstravaIcons.Close, "Close", onDismiss)
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content
             )
-            Row(
+            // Wraps onto a second line rather than squeezing with large text.
+            FlowRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SecondaryButton(dismissLabel, onDismiss)
+                if (actions != null) actions() else SecondaryButton(dismissLabel, onDismiss)
                 if (destructive) {
                     SecondaryButton(confirmLabel, onConfirm, icon = icon, color = Astrava.Danger,
                         enabled = confirmEnabled)

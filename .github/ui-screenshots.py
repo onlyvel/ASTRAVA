@@ -467,111 +467,37 @@ def main():
         make_content()
         start("phone-914x411")
         if navigate(SECTIONS["resources"]):
-            shot("a1-resources-empty")
-            import_file("midnight_one", "IMPORT", "CHOOSE A PACK")
-            texts("first pack")
-            shot("a2-imported")
-            import_file("midnight_two", "IMPORT")
-            texts("newer version")
-            import_file("midnight_one", "IMPORT")
-            texts("older again")
-            shot("a3-already")
-            import_file("castle", "IMPORT")
+            import_file("castle", "IMPORT", "CHOOSE A PACK")
             texts("addon")
-            shot("a4-addon")
-            import_file("broken", "IMPORT")
-            texts("broken")
-            shot("a5-broken")
-            if open_details_of("Castle Behaviour"):
-                texts("behaviour dialog")
-                shot("a6-pack-dialog")
-                scroll_dialog()
-                texts("behaviour dialog bottom")
-                shot("a7-pack-dialog-bottom")
-                tap("CLOSE")
-            if open_details_of("Midnight Textures"):
-                if tap("SEND TO MINECRAFT"):
-                    time.sleep(5)
-                    texts("stub pack")
-                    shot("a8-stub-pack")
-                    back_to_app()
-            if open_details_of("Castle Resources"):
-                scroll_dialog()
-                if tap("REMOVE"):
-                    shot("a9-remove-confirm")
-                    tap("REMOVE")
-                    time.sleep(3)
-                    texts("after remove")
-
         if navigate(SECTIONS["worlds"]):
-            shot("b1-worlds-empty")
+            texts("notice must be gone")
+            shot("a1-worlds-empty")
             import_file("sky", "IMPORT WORLD", "CHOOSE A WORLD")
-            texts("world")
-            shot("b2-world")
-            import_file("sky", "IMPORT WORLD")
-            texts("world again")
-            if details():
-                texts("world dialog")
-                shot("b3-world-dialog")
-                scroll_dialog()
-                shot("b4-world-dialog-bottom")
-                if tap("RENAME"):
-                    shot("b5-rename")
-                    sh("input keyevent 123")
-                    sh("input text _Base")
-                    time.sleep(1)
-                    hide_keyboard()
-                    tap("SAVE")
-                    time.sleep(3)
-                    texts("after rename")
-            if details():
-                if tap("SEND TO MINECRAFT"):
-                    time.sleep(5)
-                    texts("stub world")
-                    shot("b6-stub-world")
-                    back_to_app()
-            if details():
-                scroll_dialog()
-                if tap("SAVE A COPY\u2026"):
-                    time.sleep(3)
-                    shot("b7-save-picker")
-                    tap("SAVE")
-                    time.sleep(4)
-                    back_to_app()
-                    texts("after save")
-                    log("DOWNLOADS: " + sh("ls -l /sdcard/Download"))
-
-        # Everything must still be there after the process is gone.
-        start("phone-914x411")
-        texts("home after restart")
-        shot("c1-home")
-        for name in ("resources", "worlds", "settings"):
-            if navigate(SECTIONS[name]):
-                texts(name + " after restart")
-                shot(f"c2-{name}")
-        if tap("VIEW LOG"):
-            texts("log")
-            shot("c3-log")
-            tap("CLOSE")
-        swipe(0.5, 0.8, 0.3)
-        texts("settings scrolled")
-        shot("c4-settings-scrolled")
-
+        for profile, tag in (("phone-914x411", "p"), ("narrow-640x360", "n")):
+            start(profile)
+            if open_more():
+                shot(f"{tag}-more")
+                sh("input keyevent 4")
+                time.sleep(1.5)
+            for name in ("resources", "worlds"):
+                if navigate(SECTIONS[name]) and details():
+                    texts(f"{tag} {name} dialog")
+                    shot(f"{tag}-{name}-dialog")
+                    tap("Close")
+        sh("settings put system font_scale 1.3")
         start("narrow-640x360")
-        shot("n1-home")
-        if open_more():
-            shot("n2-more")
-            sh("input keyevent 4")
-            time.sleep(1.5)
-        for name in ("resources", "worlds"):
-            if navigate(SECTIONS[name]):
-                shot(f"n3-{name}")
-                if details():
-                    shot(f"n4-{name}-dialog")
-                    scroll_dialog()
-                    shot(f"n5-{name}-dialog-bottom")
-                    tap("CLOSE")
-        log("FILES: " + sh("run-as dev.astrava.launcher sh -c 'ls -lR files'"))
+        if navigate(SECTIONS["worlds"]) and details():
+            shot("f-worlds-dialog")
+            tap("Close")
+        sh("settings put system font_scale 1.0")
+        start("phone-914x411")
+        if navigate(SECTIONS["settings"]):
+            swipe(0.5, 0.8, 0.3)
+            swipe(0.5, 0.8, 0.3)
+            if tap("VIEW LOG"):
+                texts("log")
+                shot("s-log")
+                tap("CLOSE")
     except Exception:
         log(traceback.format_exc())
     log("CRASHES: " + sh("logcat -d -b crash")[-4000:])

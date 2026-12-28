@@ -209,10 +209,14 @@ private fun WorldDialog(
         title = world.optString("name", "World"),
         icon = AstravaIcons.Globe,
         confirmLabel = "SEND TO MINECRAFT",
-        dismissLabel = "CLOSE",
         onConfirm = onSend,
         onDismiss = onDismiss,
-        confirmEnabled = minecraft.acceptsPacks
+        confirmEnabled = minecraft.acceptsPacks,
+        actions = {
+            SecondaryButton("SAVE COPY", onSave, icon = AstravaIcons.Import)
+            IconAction(AstravaIcons.Edit, "Rename", onRename)
+            IconAction(AstravaIcons.Trash, "Remove from ASTRA", onRemove, tint = Astrava.Danger)
+        }
     ) {
         Column {
             DataRow("Name in file", world.textOrNull("level_name") ?: "Not stored")
@@ -228,12 +232,5 @@ private fun WorldDialog(
             )
         }
         TransferNote("world", minecraft.acceptsPacks)
-        SecondaryButton("SAVE A COPY…", onSave, Modifier.fillMaxWidth(), icon = AstravaIcons.Import)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("RENAME", onRename, Modifier.weight(1f), icon = AstravaIcons.Edit)
-            SecondaryButton(
-                "REMOVE", onRemove, Modifier.weight(1f), icon = AstravaIcons.Trash, color = Astrava.Danger
-            )
-        }
     }
 }

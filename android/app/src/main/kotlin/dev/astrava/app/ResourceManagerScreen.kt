@@ -245,10 +245,13 @@ private fun PackDialog(
         title = pack.optString("name", "Unnamed pack"),
         icon = kind.icon,
         confirmLabel = "SEND TO MINECRAFT",
-        dismissLabel = "CLOSE",
         onConfirm = onSend,
         onDismiss = onDismiss,
-        confirmEnabled = minecraft.acceptsPacks
+        confirmEnabled = minecraft.acceptsPacks,
+        actions = {
+            SecondaryButton("SAVE COPY", onSave, icon = AstravaIcons.Import)
+            IconAction(AstravaIcons.Trash, "Remove from ASTRA", onRemove, tint = Astrava.Danger)
+        }
     ) {
         val description = pack.optString("description")
         if (description.isNotBlank()) {
@@ -302,12 +305,6 @@ private fun PackDialog(
             }
         }
         TransferNote("pack", minecraft.acceptsPacks)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("SAVE A COPY…", onSave, Modifier.weight(1f), icon = AstravaIcons.Import)
-            SecondaryButton(
-                "REMOVE", onRemove, Modifier.weight(1f), icon = AstravaIcons.Trash, color = Astrava.Danger
-            )
-        }
     }
 }
 

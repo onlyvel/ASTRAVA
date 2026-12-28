@@ -330,10 +330,10 @@ private fun MorePanel(selected: AstravaSection, onSelect: (AstravaSection) -> Un
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(section.title, color = Astrava.White.copy(alpha = alpha),
-                                    style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                                    style = MaterialTheme.typography.titleSmall, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis)
                                 Text(section.summary, color = Astrava.TextSecondary.copy(alpha = alpha),
-                                    style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                    style = MaterialTheme.typography.bodySmall, maxLines = 3)
                             }
                         }
                     }

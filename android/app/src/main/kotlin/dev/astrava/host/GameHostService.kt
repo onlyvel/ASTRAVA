@@ -27,7 +27,7 @@ class GameHostService : Service() {
                 thread(name = "astra-runtime-probe") {
                     try {
                         GameRuntimeProbe(applicationContext) { line -> append(file, line) }.run()
-                    } catch (error: Throwable) {
+                    } catch (error: Exception) {
                         append(
                             file,
                             "FAIL Runtime test: ${error.javaClass.simpleName}: " +

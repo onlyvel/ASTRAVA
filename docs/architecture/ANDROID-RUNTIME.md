@@ -149,3 +149,32 @@ This path explicitly asks Android to start the official Minecraft application. I
 The current `GameHostService` is declared in the `:gamehost` process and runs `GameRuntimeProbe`; it is not a game Activity and does not create a rendering surface. The probe only inventories public package metadata, APK libraries, assets, and DEX entries. Its passing result must not be presented as an in-app launch.
 
 **Implementation consequence:** do not wire the current external launch adapter to any UI state labelled “in-app”. A real in-app route requires a separately validated runtime-preparation and GameActivity implementation, including a legally reusable native bridge and version-compatible dependencies. Until that exists, the external launch path and the experimental host diagnostic must remain clearly distinct. The primary in-app launch acceptance test remains: cold-start Minecraft into an Activity owned by ASTRA, render the game, accept touch input, enter a world, survive pause/resume, and exit cleanly on the target Android device.
+
+
+### Integration feasibility audit (2026-12-29)
+
+A deeper read-only inspection of LeviLauncher v1.7.8's public source confirms that its in-app host is a complete runtime integration, not a reusable Activity wrapper.
+
+#### What the upstream launch pipeline actually does
+
+1. `MinecraftLauncher.launchMinecraftActivity()` starts its own `MinecraftLoadingActivity`, not the Minecraft package launch intent.
+2. `MinecraftLoadingActivity` runs `MinecraftRuntimePreparer.prepare()` on a background executor and only transitions to the game Activity after preparation succeeds.
+3. `MinecraftRuntimePreparer` resolves a concrete `GameVersion`, creates a `GamePackageManager`, prepares isolated runtime/storage paths and a synthetic `ApplicationInfo` for launcher-managed instances, checks package workspace consistency, and configures authentication/telemetry.
+4. For versions requiring the malloc redirect path, it calls `NativeBridgeHelper.loadMinecraftRuntime()` before loading the remaining libraries.
+5. It loads version-dependent native dependencies, configures preloader state, and only then returns a prepared runtime.
+6. `MinecraftActivity` extends the upstream `com.mojang.minecraftpe.MainActivity`, and that class is supplied by LeviLauncher's separate `:minecraft` Android library module. It is not an AndroidX GameActivity subclass that ASTRA can simply instantiate by adding one dependency.
+
+#### Binary and source boundary
+
+- `libgxcore.so` is a bundled native binary. `GxCoreLibraryBundle` extracts embedded runtime entries from it; the presence of this extractor does not provide the native implementation's source or a redistribution license.
+- `NativeBridgeHelper` exposes JNI entry points including `nativeLoadMinecraftRuntime`; these depend on the native binary and its exact ABI/runtime assumptions.
+- The upstream `:minecraft` module contains a large set of Mojang/Microsoft-namespaced compatibility classes and manifest registrations. The root repository's Apache-2.0 license must not be treated as blanket permission to copy third-party or proprietary game/platform code.
+- ASTRA currently has no `:minecraft` module, no AndroidX Games Activity dependency, no Minecraft compatibility class set, no runtime package manager, and no equivalent native bridge. Its current Gradle setup targets Java 17 / compile SDK 35, unlike the inspected upstream toolchain.
+
+#### Device/version compatibility gate
+
+The user's target is Minecraft 1.26.71.1 on Android 14 / ARM64. Upstream release notes mentioning 26.70 are not proof that 26.71.1 works. Before any host implementation is marked compatible, the exact game build must pass a device test covering cold launch, native initialization, first rendered frame, touch/input, world entry, pause/resume, and clean exit.
+
+#### Engineering decision
+
+Do not add a fake `MinecraftActivity`, a bare AndroidX GameActivity dependency, or another `dlopen(libminecraftpe.so)` experiment: none recreates the required package/class/native runtime. Do not vendor `libgxcore.so`, proprietary Minecraft libraries, or unlicensed compatibility code. The next legitimate implementation route is to obtain a clear upstream integration/redistribution permission and a reproducible source/dependency set, or develop a clean-room adapter against documented, legally usable interfaces. Until then, ASTRA's external launcher remains explicitly external and the in-app host remains unavailable.

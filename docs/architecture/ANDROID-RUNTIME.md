@@ -128,3 +128,8 @@ The native dependency review found an important limitation:
 **Decision:** do not copy or redistribute `libgxcore.so`, `libPlayFabMultiplayer.so`, or other prebuilt game/runtime binaries into ASTRA. Do not attempt to reconstruct the missing JNI bridge by guessing its ABI. Keep the current ASTRA runtime boundary unchanged while seeking documented permission/provenance or an independently implementable, legally reusable path.
 
 **Remaining research items:** obtain the `gxcore` source and license from its maintainers, audit the exact libHttpClient submodule commit and its notices, and establish an explicit compatibility statement for Minecraft 1.26.71.1. Until then, LeviLauncher remains a valuable architectural reference but not a dependency ASTRA can integrate.
+
+
+### Submodule license clarification
+
+The pinned `libHttpClient` submodule commit `f8ae1d9cf931d9d55542865eee395adca5bdbe41` contains an MIT `LICENSE.md` and a `NOTICE.txt` / third-party notices in its upstream tree. This is a clearer baseline than the preloader submodule, but it is not blanket clearance for every nested or bundled dependency: ASTRA would still need to preserve the MIT notice and audit the pinned commit's third-party notices and build outputs before reuse. The preloader remains without a declared license in the inspected public repository. Neither submodule is being added to ASTRA.

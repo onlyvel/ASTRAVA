@@ -13,16 +13,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Launcher side of the host process: starts one isolated test run and follows its report. */
 object GameHostClient {
+    // The service is a single-run process. Prevent overlapping callers from
+    // attaching different run IDs to the same process and waiting on empty logs.
+    private val runMutex = Mutex()
     private const val TIMEOUT_MILLIS = 60_000L
     private const val POLL_MILLIS = 250L
     private const val CRASH_WAIT_MILLIS = 700L
     private const val CRASH_ATTEMPTS = 10
 
     /** Returns the finished report; [onProgress] receives it as it grows. */
-    suspend fun runTest(context: Context, onProgress: (String) -> Unit): String {
+    suspend fun runTest(context: Context, onProgress: (String) -> Unit): String = runMutex.withLock {
         val app = context.applicationContext
         val runId = UUID.randomUUID().toString()
         val file = GameHostService.reportFile(app, runId)

@@ -89,7 +89,7 @@ internal class GameRuntimeProbe(
             val (value, detail) = block()
             report("OK $name: $detail")
             value
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             fail(name, "${error.javaClass.simpleName}: ${error.message}")
             null
         }

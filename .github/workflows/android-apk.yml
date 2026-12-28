@@ -132,8 +132,8 @@ jobs:
             gh release upload astrava-dev "$APK_PATH" --clobber
           else
             gh release create astrava-dev "$APK_PATH" \
-              --title "ASTRAVA Development Build" \
-              --notes "Automatically updated development APK for ASTRAVA Launcher." \
+              --title "ASTRA Development Build" \
+              --notes "Automatically updated development APK for ASTRA Launcher." \
               --prerelease \
               --target "${GITHUB_SHA}"
           fi

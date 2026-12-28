@@ -1,6 +1,7 @@
 package dev.astrava.app
 
 import android.app.Application
+import dev.astrava.diagnostics.AstraLog
 import dev.astrava.runtime.AstravaRuntime
 
 /**
@@ -10,5 +11,10 @@ import dev.astrava.runtime.AstravaRuntime
 class AstravaApplication : Application() {
     val runtime: AstravaRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AstravaRuntime(applicationContext)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        AstraLog.install(this)
     }
 }

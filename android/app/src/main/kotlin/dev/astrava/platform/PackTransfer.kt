@@ -8,36 +8,19 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.util.UUID
 
 /**
- * Explicit, user-initiated transfer of an ASTRA-owned pack out of private storage.
+ * Explicit, user-initiated transfer of an ASTRA-owned pack or world out of private storage.
  *
  * Two routes, both standard Android: give Minecraft temporary read access to one
  * archive, or write a copy to a place the user picks. ASTRA never learns whether
  * the game imported the pack and must not report that it did.
  */
 object PackTransfer {
-    private const val IMPORT_DIRECTORY = "resources/imports"
-    private const val ARCHIVE_INDEX = "resource-archive-index.json"
-
     /** Minecraft picks packs by the file name in the URI, so the type stays generic. */
     private val MIME_TYPES = listOf("application/octet-stream", "*/*")
-
-    /** The archive ASTRA stored for a resource, or null if it has none. */
-    fun archiveFor(context: Context, resourceId: String): File? {
-        if (runCatching { UUID.fromString(resourceId) }.isFailure) return null
-        return runCatching {
-            val index = JSONObject(File(context.filesDir, ARCHIVE_INDEX).readText())
-            val name = index.optString(resourceId)
-            // Only the name ASTRA itself would have written, never a path.
-            if (name != "$resourceId.mcpack") return null
-            File(File(context.filesDir, IMPORT_DIRECTORY), name).takeIf { it.isFile }
-        }.getOrNull()
-    }
 
     fun canOpenInMinecraft(context: Context): Boolean {
         val probe = Uri.parse("content://${authority(context)}/packs/probe.mcpack")
@@ -69,14 +52,14 @@ object PackTransfer {
         Unit
     }
 
-    fun suggestedName(packName: String): String {
-        val safe = packName
+    fun suggestedName(name: String, extension: String = "mcpack"): String {
+        val safe = name
             .replace(Regex("§."), "") // Minecraft colour codes
             .replace(Regex("[^\\p{L}\\p{N} ._-]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim(' ', '.')
             .take(60)
-        return "${safe.ifBlank { "astra-pack" }}.mcpack"
+        return "${safe.ifBlank { "astra-content" }}.$extension"
     }
 
     private fun authority(context: Context) = "${context.packageName}.packs"

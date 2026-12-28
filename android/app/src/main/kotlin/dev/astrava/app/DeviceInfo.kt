@@ -62,6 +62,10 @@ internal fun readDeviceSnapshot(context: Context): DeviceSnapshot {
 
 internal fun formatBytes(bytes: Long): String {
     val gigabytes = bytes / (1024.0 * 1024.0 * 1024.0)
+    // Packs and logs are far smaller than a gigabyte.
+    if (bytes < 1024) return "$bytes B"
+    if (bytes < 1024 * 1024) return "${bytes / 1024} KB"
+    if (gigabytes < 1) return "${bytes / (1024 * 1024)} MB"
     return if (gigabytes >= 10) {
         String.format(Locale.US, "%.0f GB", gigabytes)
     } else {

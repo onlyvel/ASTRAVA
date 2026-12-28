@@ -56,7 +56,7 @@ internal data class DashboardState(
     val projectCount: Int?,
     val activeProjectName: String?,
     val resourceCount: Int?,
-    val enabledResourceCount: Int?
+    val worldCount: Int?
 )
 
 /**
@@ -292,7 +292,7 @@ private fun StatusStrip(state: DashboardState, onNavigate: (AstravaSection) -> U
         StripCell(
             "Resources",
             state.resourceCount?.let { plural(it, "pack") } ?: "Unavailable",
-            state.enabledResourceCount?.let { "$it enabled" } ?: "Unavailable",
+            state.worldCount?.let { plural(it, "world") } ?: "Unavailable",
             AstravaSection.RESOURCES,
             AstravaIcons.Resources
         ),

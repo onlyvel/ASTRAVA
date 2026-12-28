@@ -10,6 +10,14 @@ const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REQUEST_ID_BYTES: usize = 128;
 const MAX_ACTION_BYTES: usize = 96;
 
+/// True for the actions that read or write the local database.
+pub fn uses_storage(action: &str) -> bool {
+    action == "system.status"
+        || ["profile.", "resource.", "project.", "world."]
+            .iter()
+            .any(|prefix| action.starts_with(prefix))
+}
+
 /// Dispatches profile actions using the application's already-open local database.
 /// Non-profile actions continue through the stateless dispatcher.
 pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core::SqliteStore) -> String {
@@ -18,11 +26,7 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
         Err(_) => return dispatch_json(input),
     };
     let action = request.get("action").and_then(Value::as_str).unwrap_or("");
-    if action != "system.status"
-        && !action.starts_with("profile.")
-        && !action.starts_with("resource.")
-        && !action.starts_with("project.")
-    {
+    if !uses_storage(action) {
         return dispatch_json(input);
     }
 
@@ -139,9 +143,15 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
             "resource.import" => {
                 let manifest = payload.get("manifest_json").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "manifest_json is required.".into()))?;
-                let source_uri = payload.get("source_uri").and_then(Value::as_str);
-                let item = astrava_resource_manager::ResourceManager::new(store).import_manifest(manifest, source_uri, now).map_err(resource_error)?;
-                Ok(json!({ "resource": item }))
+                let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_owned);
+                let details = astrava_resource_manager::ImportDetails {
+                    source_uri: text("source_uri"),
+                    display_name: text("display_name"),
+                    display_description: text("display_description"),
+                    size_bytes: payload.get("size_bytes").and_then(Value::as_u64).unwrap_or(0),
+                };
+                let outcome = astrava_resource_manager::ResourceManager::new(store).import(manifest, details, now).map_err(resource_error)?;
+                Ok(json!({ "resource": outcome.resource, "replaced": outcome.replaced }))
             }
             "resource.enable" | "resource.disable" => {
                 let id = payload.get("id").and_then(Value::as_str)
@@ -160,6 +170,36 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
                 let issues = astrava_resource_manager::ResourceManager::new(store).check_dependencies(id).map_err(resource_error)?;
                 Ok(json!({ "issues": issues }))
+            }
+            "resource.compatibility" => {
+                let game = payload.get("game_version").and_then(Value::as_str)
+                    .and_then(astrava_resource_manager::parse_game_version);
+                let packs = astrava_resource_manager::ResourceManager::new(store).assess(game).map_err(resource_error)?;
+                Ok(json!({ "packs": packs }))
+            }
+            "world.list" => {
+                let items = astrava_world_system::WorldManager::new(store).list().map_err(world_error)?;
+                Ok(json!({ "worlds": items }))
+            }
+            "world.add" => {
+                let details: astrava_world_system::WorldDetails = serde_json::from_value(payload.clone())
+                    .map_err(|_| ("INVALID_PAYLOAD".into(), "World details are invalid.".into()))?;
+                let world = astrava_world_system::WorldManager::new(store).add(details, now).map_err(world_error)?;
+                Ok(json!({ "world": world }))
+            }
+            "world.rename" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "World ID is required.".into()))?;
+                let name = payload.get("name").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "New world name is required.".into()))?;
+                let world = astrava_world_system::WorldManager::new(store).rename(id, name).map_err(world_error)?;
+                Ok(json!({ "world": world }))
+            }
+            "world.remove" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "World ID is required.".into()))?;
+                astrava_world_system::WorldManager::new(store).remove(id).map_err(world_error)?;
+                Ok(json!({ "deleted": true, "id": id }))
             }
             "profile.list" => {
                 let items = astrava_profile_system::ProfileManager::new(store).list().map_err(profile_error)?;
@@ -221,6 +261,18 @@ fn project_error(error: astrava_project_system::ProjectError) -> (String, String
     }
 }
 
+fn world_error(error: astrava_world_system::WorldError) -> (String, String) {
+    use astrava_world_system::WorldError;
+    match error {
+        WorldError::Storage(_) => ("STORAGE_ERROR".into(), "Local world storage operation failed.".into()),
+        WorldError::InvalidName => ("INVALID_WORLD_NAME".into(), "World name must contain 1–80 characters.".into()),
+        WorldError::NotFound => ("WORLD_NOT_FOUND".into(), "World does not exist.".into()),
+        WorldError::LimitReached => ("WORLD_LIMIT_REACHED".into(), "Maximum world count reached.".into()),
+        WorldError::InvalidId => ("INVALID_WORLD_ID".into(), "World ID is invalid.".into()),
+        WorldError::Duplicate => ("DUPLICATE_WORLD".into(), "This world is already in the library.".into()),
+    }
+}
+
 fn resource_error(error: astrava_resource_manager::ResourceError) -> (String, String) {
     use astrava_resource_manager::ResourceError;
     match error {
@@ -231,7 +283,7 @@ fn resource_error(error: astrava_resource_manager::ResourceError) -> (String, St
         ResourceError::InvalidSourceUri => ("INVALID_SOURCE_URI".into(), "Only Android content URIs are accepted.".into()),
         ResourceError::NotFound => ("RESOURCE_NOT_FOUND".into(), "Resource does not exist.".into()),
         ResourceError::LimitReached => ("RESOURCE_LIMIT_REACHED".into(), "Resource catalog limit reached.".into()),
-        ResourceError::DuplicateResource => ("DUPLICATE_RESOURCE".into(), "A pack with this header UUID is already registered.".into()),
+        ResourceError::DuplicateResource => ("DUPLICATE_RESOURCE".into(), "This version of the pack, or a newer one, is already in the library.".into()),
         ResourceError::InvalidId => ("INVALID_RESOURCE_ID".into(), "Resource ID is invalid.".into()),
         ResourceError::Storage(_) => ("STORAGE_ERROR".into(), "Local resource storage operation failed.".into()),
     }
@@ -432,6 +484,20 @@ mod tests {
             &mut store,
         );
         assert!(listed.contains("Pack"));
+    }
+
+    #[test]
+    fn world_actions_round_trip_through_system_api() {
+        let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
+        let call = |store: &mut astrava_storage_core::SqliteStore, request: &str| -> Value {
+            serde_json::from_str(&super::dispatch_json_with_storage(request, store)).unwrap()
+        };
+        let added = call(&mut store, r#"{"request_id":"w1","api_major":1,"action":"world.add","payload":{"level_name":"Skyblock","size_bytes":7}}"#);
+        assert_eq!(added["data"]["world"]["name"], "Skyblock");
+        let listed = call(&mut store, r#"{"request_id":"w2","api_major":1,"action":"world.list","payload":{}}"#);
+        assert_eq!(listed["data"]["worlds"][0]["size_bytes"], 7);
+        assert!(super::uses_storage("world.list"));
+        assert!(!super::uses_storage("system.info"));
     }
 
     #[test]

@@ -8,15 +8,21 @@ This crate provides local metadata management and Bedrock `manifest.json` valida
 - Infer broad pack kind from manifest module types.
 - Persist resource metadata in the application's private SQLite database.
 - List, enable/disable, remove, and check registered dependencies.
-- Enforce a 256 KiB manifest limit, 2,000-record catalog limit, UUID validation, and duplicate header UUID detection.
+- Replace a pack when a newer version with the same header UUID is imported.
+- Compare `min_engine_version` with a game version.
+- Accept comments, trailing commas, a byte order mark and script `module_name` dependencies.
+- Enforce a 256 KiB manifest limit, 2,000-record catalog limit and UUID validation.
+
+The catalog's `enabled` flag is ASTRA metadata only; it does not enable anything in Minecraft, and the app does not show it.
 
 ## System API actions
 
 | Action | Payload | Result |
 |---|---|---|
 | `resource.validate` | `manifest_json` | Validation result and issues |
-| `resource.import` | `manifest_json`, optional `source_uri` | Registered metadata record |
+| `resource.import` | `manifest_json`, optional `source_uri`, `display_name`, `display_description`, `size_bytes` | `resource` and `replaced` |
 | `resource.list` | empty object | Resource records |
+| `resource.compatibility` | optional `game_version` | Status and missing dependencies per pack |
 | `resource.enable` | `id` | Updated record |
 | `resource.disable` | `id` | Updated record |
 | `resource.remove` | `id` | Removal result |
@@ -24,14 +30,12 @@ This crate provides local metadata management and Bedrock `manifest.json` valida
 
 ## Android host responsibilities
 
-The Android host must use the Storage Access Framework (SAF) to let the user select a file and obtain a persisted read permission where supported. It must inspect the archive entry paths, reject traversal/absolute paths and unreasonable expansion sizes, extract into an app-private staging directory, and read the pack's `manifest.json`. Only after archive inspection and manifest validation should the host register metadata.
-
-The current `resource.import` action registers validated manifest metadata and an optional `content://` URI. It does **not** copy, extract, or activate a `.mcpack`, `.mcaddon`, or `.mcworld` archive. The host adapter and archive safety checks are a separate implementation stage.
+The host lets the user pick a file, inspects the archive (rejecting unsafe paths and unreasonable expansion), and passes each pack's `manifest.json` here. It owns the archive files; see `docs/architecture/ANDROID-RUNTIME.md`.
 
 ## Safety and compatibility
 
 - Never trust filenames or paths supplied by an archive.
-- Never extract into shared storage or overwrite a user's existing pack silently.
+- Never extract into shared storage.
 - Do not modify world data as a side effect of resource import.
 - A registered resource is not necessarily enabled in Minecraft; activation requires a supported platform/game integration.
-- Dependency checking is metadata-based and reports missing exact UUID/version matches. It does not guarantee runtime compatibility.
+- Compatibility and dependency checks are metadata-based and do not guarantee runtime behaviour.

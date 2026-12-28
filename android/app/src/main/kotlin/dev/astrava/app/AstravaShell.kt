@@ -72,6 +72,7 @@ internal enum class AstravaSection(
     GAME_HOST("Game Host", "Host", AstravaIcons.Cube, AstravaIcons.CubeFill, NavGroup.PLAY, "In-app play status"),
     LAUNCHER("Launcher", "Launcher", AstravaIcons.Projects, AstravaIcons.ProjectsFill, NavGroup.PLAY, "Projects and sessions"),
     RESOURCES("Resources", "Resources", AstravaIcons.Resources, AstravaIcons.ResourcesFill, NavGroup.PLAY, "Your pack library"),
+    WORLDS("Worlds", "Worlds", AstravaIcons.Globe, AstravaIcons.GlobeFill, NavGroup.PLAY, "Exported worlds"),
     MODS("Mod Manager", "Mods", AstravaIcons.Mods, AstravaIcons.ModsFill, NavGroup.TOOLS, "Mod support status"),
     PERFORMANCE("Performance", "Device", AstravaIcons.Performance, AstravaIcons.PerformanceFill, NavGroup.TOOLS, "Memory, storage, hardware"),
     OVERLAY("Overlay", "Overlay", AstravaIcons.Overlay, AstravaIcons.OverlayFill, NavGroup.TOOLS, "In-game controls status"),
@@ -87,7 +88,7 @@ private val PrimarySections = listOf(
     AstravaSection.GAME_HOST,
     AstravaSection.LAUNCHER,
     AstravaSection.RESOURCES,
-    AstravaSection.PERFORMANCE
+    AstravaSection.WORLDS
 )
 
 /** Midnight backdrop: one soft light above, a faint silver one below, darkened corners. */
@@ -307,7 +308,7 @@ private fun MorePanel(selected: AstravaSection, onSelect: (AstravaSection) -> Un
                 Box(Modifier.weight(1f)) { SectionHeading("More") }
                 IconAction(AstravaIcons.Close, "Close", onDismiss)
             }
-            AstravaSection.values().filter { it !in PrimarySections }.chunked(3).forEach { row ->
+            AstravaSection.values().filter { it !in PrimarySections }.chunked(4).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -336,6 +337,8 @@ private fun MorePanel(selected: AstravaSection, onSelect: (AstravaSection) -> Un
                             }
                         }
                     }
+                    // Keeps the tiles of a short last row the same width.
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

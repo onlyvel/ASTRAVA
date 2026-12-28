@@ -8,6 +8,7 @@ members = [
   "core/security_core",
   "core/profile_system",
   "core/project_system",
+  "core/world_system",
   "android/native-bridge",
 ]
 

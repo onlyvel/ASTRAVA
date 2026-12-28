@@ -96,6 +96,9 @@ jobs:
           cp "$KEY" "$HOME/.android/debug.keystore"
           echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
 
+      - name: Run Android unit tests
+        run: gradle --no-daemon -p . :app:testDebugUnitTest
+
       - name: Assemble debug APK
         run: gradle --no-daemon -p . :app:assembleDebug
 

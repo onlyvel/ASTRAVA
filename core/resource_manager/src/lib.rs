@@ -1,7 +1,7 @@
 //! Bedrock pack metadata, manifest validation, and local resource catalog.
 //! Actual file picking/copying is owned by the Android Storage Access Framework adapter.
 
-use astrava_storage_core::{KeyValueStore, SqliteStore, StorageError};
+use astrava_storage_core::{SqliteStore, StorageError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -11,6 +11,8 @@ const INDEX_KEY: &str = "resources/index";
 const RECORD_PREFIX: &str = "resources/item/";
 const MAX_RESOURCES: usize = 2_000;
 const MAX_MANIFEST_BYTES: usize = 256 * 1024;
+const MAX_NAME_CHARS: usize = 120;
+const MAX_DESCRIPTION_CHARS: usize = 500;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +36,50 @@ pub struct ResourceRecord {
     pub header_uuid: String,
     pub dependencies: Vec<PackDependency>,
     pub imported_at_unix: u64,
+    // Added after the first release; older records load with the defaults.
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub min_engine_version: Option<[u32; 3]>,
+    #[serde(default)]
+    pub script_modules: Vec<String>,
+    #[serde(default)]
+    pub size_bytes: u64,
+}
+
+/// What the importer knows about a pack beyond its manifest.
+#[derive(Debug, Clone, Default)]
+pub struct ImportDetails {
+    pub source_uri: Option<String>,
+    /// `pack.name` from the language file, used when the manifest holds that key.
+    pub display_name: Option<String>,
+    pub display_description: Option<String>,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ImportOutcome {
+    pub resource: ResourceRecord,
+    /// True when a newer version took the place of one already in the library.
+    pub replaced: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CompatibilityStatus {
+    Compatible,
+    NeedsNewerGame,
+    /// No game version to compare with, or the pack declares no minimum.
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PackAssessment {
+    pub id: String,
+    pub status: CompatibilityStatus,
+    pub required_engine: Option<[u32; 3]>,
+    /// Dependencies that are absent from the library, or only there in an older version.
+    pub missing: Vec<PackDependency>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -65,6 +111,10 @@ pub struct ManifestValidation {
     pub version: Option<[u32; 3]>,
     pub dependencies: Vec<PackDependency>,
     pub issues: Vec<ValidationIssue>,
+    pub description: String,
+    pub min_engine_version: Option<[u32; 3]>,
+    /// Script API modules the pack asks the game for, such as `@minecraft/server`.
+    pub script_modules: Vec<String>,
 }
 
 #[derive(Debug, Error)]
@@ -118,10 +168,26 @@ impl<'a> ResourceManager<'a> {
         source_uri: Option<&str>,
         now_unix: u64,
     ) -> Result<ResourceRecord, ResourceError> {
+        let details = ImportDetails {
+            source_uri: source_uri.map(str::to_owned),
+            ..ImportDetails::default()
+        };
+        self.import(manifest_json, details, now_unix)
+            .map(|outcome| outcome.resource)
+    }
+
+    /// Registers a pack. A newer version of a registered pack replaces it and keeps
+    /// its ID; the same or an older version is refused.
+    pub fn import(
+        &mut self,
+        manifest_json: &str,
+        details: ImportDetails,
+        now_unix: u64,
+    ) -> Result<ImportOutcome, ResourceError> {
         if manifest_json.len() > MAX_MANIFEST_BYTES {
             return Err(ResourceError::ManifestTooLarge);
         }
-        if let Some(uri) = source_uri {
+        if let Some(uri) = details.source_uri.as_deref() {
             if !uri.starts_with("content://") || uri.len() > 2048 {
                 return Err(ResourceError::InvalidSourceUri);
             }
@@ -133,35 +199,106 @@ impl<'a> ResourceManager<'a> {
         }
 
         let name = validation.name.ok_or(ResourceError::InvalidManifest)?;
+        let name = translated(&name, "pack.name", details.display_name.as_deref())
+            .map_or(name, |value| clip(value, MAX_NAME_CHARS));
         let header_uuid = validation.header_uuid.ok_or(ResourceError::InvalidManifest)?;
         let version = validation.version.ok_or(ResourceError::InvalidManifest)?;
+        let description = translated(
+            &validation.description,
+            "pack.description",
+            details.display_description.as_deref(),
+        )
+        .map_or_else(
+            || validation.description.clone(),
+            |value| clip(value, MAX_DESCRIPTION_CHARS),
+        );
+
+        let existing = self
+            .list()?
+            .into_iter()
+            .find(|item| item.header_uuid == header_uuid);
+        if existing.as_ref().is_some_and(|item| item.version >= version) {
+            return Err(ResourceError::DuplicateResource);
+        }
+
         let mut ids: Vec<String> = self.store.get_json(INDEX_KEY)?.unwrap_or_default();
-        if ids.len() >= MAX_RESOURCES {
+        if existing.is_none() && ids.len() >= MAX_RESOURCES {
             return Err(ResourceError::LimitReached);
         }
 
-        for existing in self.list()? {
-            if existing.header_uuid == header_uuid {
-                return Err(ResourceError::DuplicateResource);
-            }
-        }
-
+        let replaced = existing.is_some();
         let record = ResourceRecord {
-            id: Uuid::new_v4().to_string(),
+            id: existing
+                .as_ref()
+                .map_or_else(|| Uuid::new_v4().to_string(), |item| item.id.clone()),
             name,
             kind: validation.kind,
             version,
-            source_uri: source_uri.map(str::to_owned),
-            enabled: false,
+            source_uri: details.source_uri,
+            enabled: existing.as_ref().is_some_and(|item| item.enabled),
             header_uuid,
             dependencies: validation.dependencies,
             imported_at_unix: now_unix,
+            description,
+            min_engine_version: validation.min_engine_version,
+            script_modules: validation.script_modules,
+            size_bytes: details.size_bytes,
         };
 
-        ids.push(record.id.clone());
-        self.store.put_json(&record_key(&record.id), &record)?;
-        self.store.put_json(INDEX_KEY, &ids)?;
-        Ok(record)
+        if !replaced {
+            ids.push(record.id.clone());
+        }
+        let encoded = serde_json::to_vec(&record).map_err(StorageError::Serialization)?;
+        let index = serde_json::to_vec(&ids).map_err(StorageError::Serialization)?;
+        self.store.apply_batch(
+            &[
+                (record_key(&record.id).as_str(), encoded.as_slice()),
+                (INDEX_KEY, index.as_slice()),
+            ],
+            &[],
+        )?;
+        Ok(ImportOutcome {
+            resource: record,
+            replaced,
+        })
+    }
+
+    /// Compares every registered pack with the installed game and the rest of the library.
+    pub fn assess(
+        &self,
+        game_version: Option<[u32; 3]>,
+    ) -> Result<Vec<PackAssessment>, ResourceError> {
+        let installed = self.list()?;
+        Ok(installed
+            .iter()
+            .map(|item| {
+                let required = item.min_engine_version.map(normalize_engine);
+                let status = match (required, game_version.map(normalize_engine)) {
+                    (Some(required), Some(game)) if game >= required => {
+                        CompatibilityStatus::Compatible
+                    }
+                    (Some(_), Some(_)) => CompatibilityStatus::NeedsNewerGame,
+                    _ => CompatibilityStatus::Unknown,
+                };
+                let missing = item
+                    .dependencies
+                    .iter()
+                    .filter(|dependency| {
+                        !installed.iter().any(|other| {
+                            other.header_uuid == dependency.uuid
+                                && other.version >= dependency.version
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                PackAssessment {
+                    id: item.id.clone(),
+                    status,
+                    required_engine: item.min_engine_version,
+                    missing,
+                }
+            })
+            .collect())
     }
 
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<ResourceRecord, ResourceError> {
@@ -180,8 +317,11 @@ impl<'a> ResourceManager<'a> {
             return Err(ResourceError::NotFound);
         }
         ids.retain(|value| value != id);
-        self.store.delete(&record_key(id))?;
-        self.store.put_json(INDEX_KEY, &ids)?;
+        let index = serde_json::to_vec(&ids).map_err(StorageError::Serialization)?;
+        self.store.apply_batch(
+            &[(INDEX_KEY, index.as_slice())],
+            &[record_key(id).as_str()],
+        )?;
         Ok(())
     }
 
@@ -194,7 +334,7 @@ impl<'a> ResourceManager<'a> {
 
         for dependency in target.dependencies {
             let found = installed.iter().any(|item| {
-                item.header_uuid == dependency.uuid && item.version == dependency.version
+                item.header_uuid == dependency.uuid && item.version >= dependency.version
             });
             if !found {
                 issues.push(ValidationIssue {
@@ -216,7 +356,7 @@ pub fn validate_manifest(input: &str) -> ManifestValidation {
     if input.len() > MAX_MANIFEST_BYTES {
         return invalid_result("MANIFEST_TOO_LARGE", "Manifest exceeds the size limit.");
     }
-    let root: Value = match serde_json::from_str(input) {
+    let root: Value = match serde_json::from_str(&clean_json(input)) {
         Ok(value) => value,
         Err(_) => return invalid_result("INVALID_JSON", "Manifest is not valid JSON."),
     };
@@ -256,8 +396,20 @@ pub fn validate_manifest(input: &str) -> ManifestValidation {
     if let Some(items) = modules {
         for module in items {
             let module_type = module.get("type").and_then(Value::as_str).unwrap_or("");
-            if !matches!(module_type, "resources" | "data" | "script" | "skin_pack" | "world_template") {
-                issues.push(error("INVALID_MODULE_TYPE", "A module has an unsupported or missing type."));
+            if module_type.is_empty() {
+                issues.push(error("INVALID_MODULE_TYPE", "A module has no type."));
+            } else if !matches!(
+                module_type,
+                "resources"
+                    | "data"
+                    | "script"
+                    | "javascript"
+                    | "client_data"
+                    | "interface"
+                    | "skin_pack"
+                    | "world_template"
+            ) {
+                issues.push(warning("UNKNOWN_MODULE_TYPE", "A module type is not recognised."));
             }
             module_types.push(module_type.to_owned());
 
@@ -278,20 +430,46 @@ pub fn validate_manifest(input: &str) -> ManifestValidation {
 
     let kind = infer_kind(&module_types);
     let mut dependencies = Vec::new();
+    let mut script_modules = Vec::new();
     if let Some(items) = root.get("dependencies").and_then(Value::as_array) {
         for dependency in items {
+            // Script API dependencies name a module of the game, not another pack.
+            if let Some(module) = dependency.get("module_name").and_then(Value::as_str) {
+                let wanted = match dependency.get("version") {
+                    Some(Value::String(text)) => text.clone(),
+                    Some(value) => parse_version(value)
+                        .map(|v| format!("{}.{}.{}", v[0], v[1], v[2]))
+                        .unwrap_or_default(),
+                    None => String::new(),
+                };
+                script_modules.push(clip(format!("{module} {wanted}").trim(), MAX_NAME_CHARS));
+                continue;
+            }
             let uuid = dependency.get("uuid").and_then(Value::as_str).unwrap_or("");
             let version = dependency.get("version").and_then(parse_version);
-            if Uuid::parse_str(uuid).is_err() || version.is_none() {
-                issues.push(error("INVALID_DEPENDENCY", "Dependencies need a valid UUID and three-part version."));
-            } else {
-                dependencies.push(PackDependency {
-                    uuid: uuid.to_lowercase(),
-                    version: version.unwrap_or([0, 0, 0]),
-                });
+            match version {
+                Some(version) if Uuid::parse_str(uuid).is_ok() => {
+                    dependencies.push(PackDependency {
+                        uuid: uuid.to_lowercase(),
+                        version,
+                    });
+                }
+                _ => issues.push(error(
+                    "INVALID_DEPENDENCY",
+                    "Dependencies need a valid UUID and three-part version.",
+                )),
             }
         }
     }
+
+    let description = header
+        .and_then(|v| v.get("description"))
+        .and_then(Value::as_str)
+        .map(|v| clip(v.trim(), MAX_DESCRIPTION_CHARS))
+        .unwrap_or_default();
+    let min_engine_version = header
+        .and_then(|v| v.get("min_engine_version"))
+        .and_then(parse_version);
 
     let valid = !issues.iter().any(|item| item.severity == IssueSeverity::Error);
     ManifestValidation {
@@ -302,10 +480,26 @@ pub fn validate_manifest(input: &str) -> ManifestValidation {
         version,
         dependencies,
         issues,
+        description,
+        min_engine_version,
+        script_modules,
     }
 }
 
+/// Accepts `[1, 2, 3]` and the `"1.2.3"` form used by newer manifests.
 fn parse_version(value: &Value) -> Option<[u32; 3]> {
+    if let Some(text) = value.as_str() {
+        let core = text.split(['-', '+']).next().unwrap_or("");
+        let parts: Vec<&str> = core.split('.').collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        return Some([
+            parts[0].parse().ok()?,
+            parts[1].parse().ok()?,
+            parts[2].parse().ok()?,
+        ]);
+    }
     let items = value.as_array()?;
     if items.len() != 3 {
         return None;
@@ -317,15 +511,112 @@ fn parse_version(value: &Value) -> Option<[u32; 3]> {
     ])
 }
 
+/// Turns a game version name such as `1.21.93.1` into its first three numbers.
+pub fn parse_game_version(text: &str) -> Option<[u32; 3]> {
+    let mut parts = text.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = match parts.next() {
+        Some(value) => value.split(['-', '+', ' ']).next()?.parse().ok()?,
+        None => 0,
+    };
+    Some([major, minor, patch])
+}
+
+/// Since 2026 the game is also numbered by year (26.x), which is 1.26.x inside.
+fn normalize_engine(version: [u32; 3]) -> [u32; 3] {
+    if version[0] >= 20 {
+        [1, version[0], version[1]]
+    } else {
+        version
+    }
+}
+
+/// Minecraft reads JSON with a byte order mark, comments and trailing commas.
+/// This removes them without touching the inside of strings.
+pub fn clean_json(input: &str) -> String {
+    let text = input.strip_prefix('\u{feff}').unwrap_or(input);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    // Byte position in `out` of a comma that may turn out to be trailing.
+    let mut comma: Option<usize> = None;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            match c {
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        out.push(next);
+                    }
+                }
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '/' if chars.peek() == Some(&'/') => {
+                while chars.peek().is_some_and(|next| *next != '\n') {
+                    chars.next();
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut previous = ' ';
+                for next in chars.by_ref() {
+                    if previous == '*' && next == '/' {
+                        break;
+                    }
+                    previous = next;
+                }
+                out.push(' ');
+            }
+            ',' => {
+                comma = Some(out.len());
+                out.push(c);
+            }
+            '}' | ']' => {
+                if let Some(at) = comma.take() {
+                    out.replace_range(at..=at, " ");
+                }
+                out.push(c);
+            }
+            c if c.is_whitespace() => out.push(c),
+            _ => {
+                comma = None;
+                in_string = c == '"';
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
+/// The language-file text, if the manifest value is exactly the translation key.
+fn translated<'a>(value: &str, key: &str, text: Option<&'a str>) -> Option<&'a str> {
+    text.map(str::trim)
+        .filter(|text| value == key && !text.is_empty())
+}
+
+fn clip(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
 fn infer_kind(types: &[String]) -> ResourceKind {
     if types.iter().any(|value| value == "world_template") {
         ResourceKind::WorldTemplate
     } else if types.iter().any(|value| value == "skin_pack") {
         ResourceKind::SkinPack
-    } else if types.iter().any(|value| value == "data" || value == "script") {
+    } else if types
+        .iter()
+        .any(|value| matches!(value.as_str(), "data" | "script" | "javascript"))
+    {
         ResourceKind::BehaviorPack
     } else if types.iter().any(|value| value == "resources") {
         ResourceKind::ResourcePack
+    } else if types.iter().any(|value| value == "interface") {
+        ResourceKind::FontOrUi
     } else {
         ResourceKind::Unknown
     }
@@ -340,6 +631,17 @@ fn invalid_result(code: &str, message: &str) -> ManifestValidation {
         version: None,
         dependencies: Vec::new(),
         issues: vec![error(code, message)],
+        description: String::new(),
+        min_engine_version: None,
+        script_modules: Vec::new(),
+    }
+}
+
+fn warning(code: &str, message: &str) -> ValidationIssue {
+    ValidationIssue {
+        code: code.into(),
+        message: message.into(),
+        severity: IssueSeverity::Warning,
     }
 }
 
@@ -437,5 +739,92 @@ mod tests {
         let issues = manager.check_dependencies(&item.id).unwrap();
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].code, "DEPENDENCY_MISSING");
+    }
+
+    #[test]
+    fn accepts_a_script_pack_with_module_dependencies_comments_and_bom() {
+        let input = "\u{feff}{
+          // Minecraft allows comments
+          \"format_version\": 2,
+          \"header\": {
+            \"name\": \"Scripted // not a comment\",
+            \"uuid\": \"11111111-1111-4111-8111-111111111111\",
+            \"version\": [1, 0, 0],
+            \"min_engine_version\": [1, 21, 0],
+          },
+          \"modules\": [
+            {\"type\": \"data\", \"uuid\": \"22222222-2222-4222-8222-222222222222\", \"version\": [1, 0, 0]},
+            {\"type\": \"script\", \"language\": \"javascript\", \"entry\": \"scripts/main.js\",
+             \"uuid\": \"44444444-4444-4444-8444-444444444444\", \"version\": \"1.0.0\"},
+          ],
+          /* script API */
+          \"dependencies\": [{\"module_name\": \"@minecraft/server\", \"version\": \"1.8.0-beta\"}]
+        }";
+        let result = validate_manifest(input);
+        assert!(result.valid, "{:?}", result.issues);
+        assert_eq!(result.kind, ResourceKind::BehaviorPack);
+        assert_eq!(result.name.as_deref(), Some("Scripted // not a comment"));
+        assert_eq!(result.script_modules, vec!["@minecraft/server 1.8.0-beta"]);
+        assert_eq!(result.min_engine_version, Some([1, 21, 0]));
+        assert!(result.dependencies.is_empty());
+    }
+
+    #[test]
+    fn newer_version_replaces_and_older_is_refused() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        let newer = manifest(id).replacen("[1, 0, 0]", "[1, 1, 0]", 1);
+        let mut db = SqliteStore::in_memory().unwrap();
+        let mut manager = ResourceManager::new(&mut db);
+        let first = manager
+            .import(&manifest(id), ImportDetails::default(), 1)
+            .unwrap();
+        let newer = newer.replace("Example Pack", "pack.name");
+        let second = manager
+            .import(
+                &newer,
+                ImportDetails {
+                    display_name: Some("Named".into()),
+                    ..ImportDetails::default()
+                },
+                2,
+            )
+            .unwrap();
+        assert!(second.replaced);
+        assert_eq!(second.resource.id, first.resource.id);
+        assert_eq!(second.resource.name, "Named");
+        assert_eq!(manager.list().unwrap().len(), 1);
+        assert!(matches!(
+            manager.import(&manifest(id), ImportDetails::default(), 3),
+            Err(ResourceError::DuplicateResource)
+        ));
+    }
+
+    #[test]
+    fn assesses_engine_version_and_dependencies() {
+        let input = r#"{"format_version":2,
+          "header":{"name":"A","uuid":"11111111-1111-4111-8111-111111111111","version":[1,0,0],"min_engine_version":[1,26,0]},
+          "modules":[{"type":"resources","uuid":"22222222-2222-4222-8222-222222222222","version":[1,0,0]}],
+          "dependencies":[{"uuid":"33333333-3333-4333-8333-333333333333","version":[1,2,0]}]}"#;
+        let mut db = SqliteStore::in_memory().unwrap();
+        let mut manager = ResourceManager::new(&mut db);
+        manager.import_manifest(input, None, 1).unwrap();
+        let old = manager.assess(parse_game_version("1.21.93.1")).unwrap();
+        assert_eq!(old[0].status, CompatibilityStatus::NeedsNewerGame);
+        assert_eq!(old[0].missing.len(), 1);
+        let new = manager.assess(parse_game_version("26.10")).unwrap();
+        assert_eq!(new[0].status, CompatibilityStatus::Compatible);
+        assert_eq!(
+            manager.assess(None).unwrap()[0].status,
+            CompatibilityStatus::Unknown
+        );
+    }
+
+    #[test]
+    fn loads_records_written_before_the_new_fields() {
+        let old = r#"{"id":"a","name":"Old","kind":"resource_pack","version":[1,0,0],"source_uri":null,
+          "enabled":false,"header_uuid":"b","dependencies":[],"imported_at_unix":1}"#;
+        let record: ResourceRecord = serde_json::from_str(old).unwrap();
+        assert_eq!(record.size_bytes, 0);
+        assert_eq!(record.min_engine_version, None);
     }
 }

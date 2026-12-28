@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only directory ASTRA can hand to another app, one file at a time. -->
+<!-- The only directories ASTRA can hand to another app, one file at a time. -->
 <paths>
     <files-path name="packs" path="resources/imports/" />
+    <files-path name="worlds" path="worlds/" />
 </paths>

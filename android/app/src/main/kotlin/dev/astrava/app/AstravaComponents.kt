@@ -528,6 +528,7 @@ internal fun AstravaDialog(
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
+    dismissLabel: String = "CANCEL",
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -555,7 +556,7 @@ internal fun AstravaDialog(
                     modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(title, modifier = Modifier.semantics { heading() }, color = Astrava.White,
-                    style = MaterialTheme.typography.titleLarge)
+                    style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -566,7 +567,7 @@ internal fun AstravaDialog(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                SecondaryButton("CANCEL", onDismiss)
+                SecondaryButton(dismissLabel, onDismiss)
                 if (destructive) {
                     SecondaryButton(confirmLabel, onConfirm, icon = icon, color = Astrava.Danger,
                         enabled = confirmEnabled)

@@ -12,3 +12,4 @@ astrava-storage-core = { path = "../storage_core" }
 astrava-profile-system = { path = "../profile_system" }
 astrava-resource-manager = { path = "../resource_manager" }
 astrava-project-system = { path = "../project_system" }
+astrava-world-system = { path = "../world_system" }

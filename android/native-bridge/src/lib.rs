@@ -1,7 +1,7 @@
 //! Android JNI exports for the ASTRAVA System API.
 //! This crate is a thin platform adapter; business rules stay in launcher_core.
 
-use astrava_launcher_core::{dispatch::{dispatch_json, dispatch_json_with_storage}, API_MAJOR};
+use astrava_launcher_core::{dispatch::{dispatch_json, dispatch_json_with_storage, uses_storage}, API_MAJOR};
 use astrava_storage_core::SqliteStore;
 use jni::{
     objects::{JObject, JString},
@@ -86,18 +86,12 @@ pub extern "system" fn Java_dev_astrava_bridge_NativeBridge_nativeDispatch(
             _ => return dispatch_json(""),
         };
 
-        let uses_storage = serde_json::from_str::<serde_json::Value>(&request)
+        let needs_storage = serde_json::from_str::<serde_json::Value>(&request)
             .ok()
-            .and_then(|value| value.get("action").and_then(serde_json::Value::as_str).map(str::to_owned))
-            .map(|action| {
-                action == "system.status"
-                    || action.starts_with("profile.")
-                    || action.starts_with("resource.")
-                    || action.starts_with("project.")
-            })
+            .and_then(|value| value.get("action").and_then(serde_json::Value::as_str).map(uses_storage))
             .unwrap_or(false);
 
-        if !uses_storage {
+        if !needs_storage {
             return dispatch_json(&request);
         }
 

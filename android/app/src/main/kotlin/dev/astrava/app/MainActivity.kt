@@ -33,12 +33,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import dev.astrava.diagnostics.AstraLog
+import dev.astrava.platform.ContentLibrary
 import dev.astrava.platform.MinecraftIntegration
 import dev.astrava.platform.MinecraftLaunchManager
 import dev.astrava.platform.PackTransfer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+
+private const val MISSING_FILE = "ASTRA no longer has this file. Import it again."
 
 class MainActivity : ComponentActivity() {
     private var coreStatus by mutableStateOf("Connecting to System Core…")
@@ -55,6 +61,10 @@ class MainActivity : ComponentActivity() {
     private var activeProjectId by mutableStateOf<String?>(null)
     private var projectLoadState by mutableStateOf<LoadState>(LoadState.Loading)
     private var projectNotice by mutableStateOf<Notice?>(null)
+    private var worldItems by mutableStateOf<List<JSONObject>>(emptyList())
+    private var worldLoadState by mutableStateOf<LoadState>(LoadState.Loading)
+    private var assessments by mutableStateOf<Map<String, JSONObject>>(emptyMap())
+    private var storageUsage by mutableStateOf<ContentLibrary.Usage?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,33 +75,24 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            val runtime = (application as AstravaApplication).runtime
             val resourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) lifecycleScope.launch {
-                    resourceNotice = Notice("Importing selected pack…", Tone.PROGRESS)
-                    try {
-                        runtime.importResource(uri)
-                        refreshResourceLibrary()
-                        resourceNotice = Notice("Resource imported successfully.", Tone.SUCCESS)
-                    } catch (error: Exception) {
-                        resourceNotice = Notice(error.message ?: "Resource import failed.", Tone.ERROR)
-                    }
-                }
+                if (uri != null) lifecycleScope.launch { importContent(uri) }
             }
-            var exportId by rememberSaveable { mutableStateOf<String?>(null) }
+            // "pack:<id>" or "world:<id>", kept while the system file picker is open.
+            var exportKey by rememberSaveable { mutableStateOf<String?>(null) }
             val packSaver = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/octet-stream")
             ) { uri ->
-                val id = exportId
-                exportId = null
-                if (uri != null && id != null) lifecycleScope.launch { savePackCopy(id, uri) }
+                val key = exportKey
+                exportKey = null
+                if (uri != null && key != null) lifecycleScope.launch { saveCopy(key, uri) }
             }
             AstravaTheme {
                 AstravaShell(
-                    onImportResource = { resourcePicker.launch(arrayOf("*/*")) },
-                    onSavePack = { id, name ->
-                        exportId = id
-                        packSaver.launch(PackTransfer.suggestedName(name))
+                    onImport = { resourcePicker.launch(arrayOf("*/*")) },
+                    onSaveCopy = { key, fileName ->
+                        exportKey = key
+                        packSaver.launch(fileName)
                     }
                 )
             }
@@ -113,6 +114,8 @@ class MainActivity : ComponentActivity() {
 
                 refreshProjectLibrary()
                 refreshResourceLibrary()
+                refreshWorldLibrary()
+                runtime.content.cleanUp()
             } catch (error: Exception) {
                 onCoreFailure("System Core unavailable · ${error.message ?: "initialization failed"}")
             } catch (_: LinkageError) {
@@ -125,13 +128,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshMinecraftStatus()
+        // The installed game version decides what each pack is compatible with.
+        if (resourceItems.isNotEmpty()) lifecycleScope.launch { refreshCompatibility() }
     }
 
     private fun onCoreFailure(message: String) {
+        AstraLog.error(message)
         coreStatus = message
         coreTone = Tone.ERROR
         projectLoadState = LoadState.Failed(message)
         resourceLoadState = LoadState.Failed(message)
+        worldLoadState = LoadState.Failed(message)
     }
 
     /** A successful retry after a failed start clears the error shown in the top bar. */
@@ -228,10 +235,96 @@ class MainActivity : ComponentActivity() {
             resourceItems = items
             resourceLoadState = LoadState.Ready
             onCoreReachable()
+            refreshCompatibility()
         } catch (error: Exception) {
             resourceLoadState = LoadState.Failed(error.message ?: "Unable to load resource library.")
         } catch (_: LinkageError) {
             resourceLoadState = LoadState.Failed("Native Core unavailable")
+        }
+    }
+
+    private val runtime get() = (application as AstravaApplication).runtime
+
+    private fun JSONObject.objects(key: String): List<JSONObject> {
+        val array = optJSONArray(key) ?: return emptyList()
+        return List(array.length()) { array.optJSONObject(it) }.filterNotNull()
+    }
+
+    /** A missing report only hides the warnings; it never blocks the library. */
+    private suspend fun refreshCompatibility() {
+        try {
+            val payload = JSONObject().put("game_version", minecraft.versionName ?: JSONObject.NULL)
+            val data = responseData(runtime.dispatch("resource.compatibility", payload))
+            assessments = data.objects("packs").associateBy { it.optString("id") }
+        } catch (error: Exception) {
+            AstraLog.error("Compatibility check failed", error)
+            assessments = emptyMap()
+        } catch (_: LinkageError) {
+            assessments = emptyMap()
+        }
+    }
+
+    private suspend fun refreshWorldLibrary() {
+        worldLoadState = LoadState.Loading
+        try {
+            worldItems = responseData(runtime.dispatch("world.list", JSONObject())).objects("worlds")
+            worldLoadState = LoadState.Ready
+            onCoreReachable()
+        } catch (error: Exception) {
+            worldLoadState = LoadState.Failed(error.message ?: "Unable to load worlds.")
+        } catch (_: LinkageError) {
+            worldLoadState = LoadState.Failed("Native Core unavailable")
+        }
+    }
+
+    /** Packs, add-ons and worlds all arrive through here; the file decides what it is. */
+    private suspend fun importContent(uri: Uri) {
+        resourceNotice = Notice("Importing…", Tone.PROGRESS)
+        val outcome = try {
+            val report = runtime.content.import(uri)
+            Notice(report.message(), if (report.isFailure) Tone.ERROR else Tone.SUCCESS)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Notice(error.message ?: "Import failed.", Tone.ERROR)
+        } catch (_: LinkageError) {
+            Notice("Native Core unavailable", Tone.ERROR)
+        }
+        // Even a failed import may have added some of its packs.
+        refreshResourceLibrary()
+        refreshWorldLibrary()
+        resourceNotice = outcome
+    }
+
+    /** Runs one library change, then reloads what it may have touched. */
+    private suspend fun changeLibrary(success: String, change: suspend () -> Unit) {
+        resourceNotice = try {
+            change()
+            Notice(success, Tone.SUCCESS)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AstraLog.error("Library change failed", error)
+            Notice(error.message ?: "That did not work.", Tone.ERROR)
+        } catch (_: LinkageError) {
+            Notice("Native Core unavailable", Tone.ERROR)
+        }
+        refreshResourceLibrary()
+        refreshWorldLibrary()
+    }
+
+    private suspend fun renameWorld(id: String, name: String) = changeLibrary("World renamed.") {
+        responseData(runtime.dispatch("world.rename", JSONObject().put("id", id).put("name", name)))
+    }
+
+    private fun refreshStorageUsage() {
+        lifecycleScope.launch { storageUsage = runtime.content.usage() }
+    }
+
+    private fun clearTemporaryFiles() {
+        lifecycleScope.launch {
+            runtime.content.cleanUp()
+            storageUsage = runtime.content.usage()
         }
     }
 
@@ -259,22 +352,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openPackInMinecraft(id: String) {
-        val archive = PackTransfer.archiveFor(this, id)
+    private fun archiveFor(key: String): File? {
+        val id = key.substringAfter(':')
+        return if (key.startsWith("world:")) ContentLibrary.worldArchive(this, id)
+        else ContentLibrary.packArchive(this, id)
+    }
+
+    private fun openInMinecraft(key: String) {
+        val archive = archiveFor(key)
         resourceNotice = when {
-            archive == null -> Notice("ASTRA no longer has the file for this pack. Import it again.", Tone.ERROR)
+            archive == null -> Notice(MISSING_FILE, Tone.ERROR)
             PackTransfer.openInMinecraft(this, archive) -> Notice(
-                "Pack file sent to Minecraft. Check the game for the result; ASTRA cannot see it.",
+                "File sent to Minecraft. Check the game for the result; ASTRA cannot see it.",
                 Tone.NEUTRAL
             )
             else -> Notice("Minecraft did not accept the file. Use Save a copy instead.", Tone.ERROR)
         }
     }
 
-    private suspend fun savePackCopy(id: String, destination: Uri) {
-        val archive = PackTransfer.archiveFor(this, id)
+    private suspend fun saveCopy(key: String, destination: Uri) {
+        val archive = archiveFor(key)
         if (archive == null) {
-            resourceNotice = Notice("ASTRA no longer has the file for this pack. Import it again.", Tone.ERROR)
+            resourceNotice = Notice(MISSING_FILE, Tone.ERROR)
             return
         }
         resourceNotice = Notice("Saving a copy…", Tone.PROGRESS)
@@ -282,10 +381,18 @@ class MainActivity : ComponentActivity() {
             PackTransfer.saveCopy(applicationContext, archive, destination)
             Notice("Copy saved. Open it with Minecraft from your file manager to import it.", Tone.SUCCESS)
         } catch (error: IOException) {
+            AstraLog.error("Saving a copy failed", error)
             Notice(error.message ?: "Unable to save the copy.", Tone.ERROR)
         } catch (error: SecurityException) {
+            AstraLog.error("Saving a copy failed", error)
             Notice(error.message ?: "Android denied access to that location.", Tone.ERROR)
         }
+    }
+
+    /** The file name offered when saving a copy, with the extension Minecraft expects. */
+    private fun exportName(key: String, name: String): String {
+        val extension = archiveFor(key)?.extension ?: if (key.startsWith("world:")) "mcworld" else "mcpack"
+        return PackTransfer.suggestedName(name, extension)
     }
 
     private fun launchMinecraft() {
@@ -303,13 +410,14 @@ class MainActivity : ComponentActivity() {
                         launchNotice = Notice("Launch failed: ${result.reason}", Tone.ERROR)
                 }
             } catch (error: Exception) {
+                AstraLog.error("Launch failed", error)
                 launchNotice = Notice("Launch unavailable: ${error.message ?: "unknown error"}", Tone.ERROR)
             }
         }
     }
 
     @Composable
-    private fun AstravaShell(onImportResource: () -> Unit, onSavePack: (String, String) -> Unit) {
+    private fun AstravaShell(onImport: () -> Unit, onSaveCopy: (String, String) -> Unit) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
         BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop()) {
             val compact = maxWidth < 900.dp || maxHeight < 500.dp
@@ -334,7 +442,7 @@ class MainActivity : ComponentActivity() {
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) },
                         label = "section"
                     ) { section ->
-                        SectionContent(section, onImportResource, onSavePack) { selected = it }
+                        SectionContent(section, onImport, onSaveCopy) { selected = it }
                     }
                 }
             }
@@ -344,8 +452,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SectionContent(
         section: AstravaSection,
-        onImportResource: () -> Unit,
-        onSavePack: (String, String) -> Unit,
+        onImport: () -> Unit,
+        onSaveCopy: (String, String) -> Unit,
         onNavigate: (AstravaSection) -> Unit
     ) {
         when (section) {
@@ -372,16 +480,42 @@ class MainActivity : ComponentActivity() {
             )
             AstravaSection.RESOURCES -> ResourceManagerScreen(
                 resources = resourceItems,
+                assessments = assessments,
                 loadState = resourceLoadState,
                 notice = resourceNotice,
                 onDismissNotice = { resourceNotice = null },
-                onImport = onImportResource,
+                onImport = onImport,
                 minecraft = minecraft,
-                onOpenInMinecraft = { id -> openPackInMinecraft(id) },
-                onSaveCopy = onSavePack,
+                onOpenInMinecraft = { id -> openInMinecraft("pack:$id") },
+                onSaveCopy = { id, name -> onSaveCopy("pack:$id", exportName("pack:$id", name)) },
+                onRemove = { id ->
+                    lifecycleScope.launch {
+                        changeLibrary("Pack removed from ASTRA.") { runtime.content.removePack(id) }
+                    }
+                },
                 onRefresh = {
                     if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
                     lifecycleScope.launch { refreshResourceLibrary() }
+                }
+            )
+            AstravaSection.WORLDS -> WorldsScreen(
+                worlds = worldItems,
+                loadState = worldLoadState,
+                notice = resourceNotice,
+                onDismissNotice = { resourceNotice = null },
+                onImport = onImport,
+                minecraft = minecraft,
+                onOpenInMinecraft = { id -> openInMinecraft("world:$id") },
+                onSaveCopy = { id, name -> onSaveCopy("world:$id", exportName("world:$id", name)) },
+                onRename = { id, name -> lifecycleScope.launch { renameWorld(id, name) } },
+                onRemove = { id ->
+                    lifecycleScope.launch {
+                        changeLibrary("World removed from ASTRA.") { runtime.content.removeWorld(id) }
+                    }
+                },
+                onRefresh = {
+                    if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
+                    lifecycleScope.launch { refreshWorldLibrary() }
                 }
             )
             AstravaSection.MODS -> ModsScreen(
@@ -392,7 +526,11 @@ class MainActivity : ComponentActivity() {
             AstravaSection.PERFORMANCE -> PerformanceScreen()
             AstravaSection.OVERLAY -> OverlayScreen(onHome = { onNavigate(AstravaSection.HOME) })
             AstravaSection.MCP -> ConnectorsScreen(onAbout = { onNavigate(AstravaSection.ABOUT) })
-            AstravaSection.SETTINGS -> SettingsScreen()
+            AstravaSection.SETTINGS -> SettingsScreen(
+                usage = storageUsage,
+                onRefreshUsage = { refreshStorageUsage() },
+                onCleanUp = { clearTemporaryFiles() }
+            )
             AstravaSection.ABOUT -> AboutScreen(coreInfo)
             AstravaSection.SOCIAL -> Unit
         }
@@ -409,7 +547,7 @@ class MainActivity : ComponentActivity() {
             projectCount = projectItems.size.takeIf { projectsKnown },
             activeProjectName = projectItems.firstOrNull { it.optString("id") == activeProjectId }?.optString("name"),
             resourceCount = resourceItems.size.takeIf { resourcesKnown },
-            enabledResourceCount = resourceItems.count { it.optBoolean("enabled") }.takeIf { resourcesKnown }
+            worldCount = worldItems.size.takeIf { worldLoadState == LoadState.Ready || worldItems.isNotEmpty() }
         )
     }
 }

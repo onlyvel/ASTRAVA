@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.astrava.platform.MinecraftIntegration
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** How each resource kind reported by System Core is presented. */
@@ -48,6 +49,7 @@ private enum class PackKind(val key: String, val label: String, val icon: ImageV
 @Composable
 internal fun ResourceManagerScreen(
     resources: List<JSONObject>,
+    assessments: Map<String, JSONObject>,
     loadState: LoadState,
     notice: Notice?,
     onDismissNotice: () -> Unit,
@@ -55,7 +57,8 @@ internal fun ResourceManagerScreen(
     onRefresh: () -> Unit,
     minecraft: MinecraftIntegration.Status,
     onOpenInMinecraft: (id: String) -> Unit,
-    onSaveCopy: (id: String, name: String) -> Unit
+    onSaveCopy: (id: String, name: String) -> Unit,
+    onRemove: (id: String) -> Unit
 ) {
     val importing = notice?.tone == Tone.PROGRESS
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -63,28 +66,40 @@ internal fun ResourceManagerScreen(
     // A filter whose last pack is gone falls back to showing everything.
     val activeFilter = filter?.takeIf { key -> kinds.any { it.key == key } }
     val shown = if (activeFilter == null) resources else resources.filter { PackKind.of(it).key == activeFilter }
-    var transferId by rememberSaveable { mutableStateOf<String?>(null) }
-    val transfer = resources.firstOrNull { it.optString("id") == transferId }
-    if (transfer != null) {
-        TransferDialog(
-            name = transfer.optString("name", "Unnamed pack"),
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var removeId by rememberSaveable { mutableStateOf<String?>(null) }
+    resources.firstOrNull { it.optString("id") == detailId }?.let { pack ->
+        val id = pack.optString("id")
+        PackDialog(
+            pack = pack,
+            library = resources,
+            assessment = assessments[id],
             minecraft = minecraft,
-            onOpen = {
-                transferId = null
-                onOpenInMinecraft(transfer.optString("id"))
+            onSend = { detailId = null; onOpenInMinecraft(id) },
+            onSave = { detailId = null; onSaveCopy(id, pack.optString("name")) },
+            onRemove = { detailId = null; removeId = id },
+            onDismiss = { detailId = null }
+        )
+    }
+    resources.firstOrNull { it.optString("id") == removeId }?.let { pack ->
+        val uuid = pack.optString("header_uuid")
+        val dependants = resources.count { other -> dependencies(other).any { it.optString("uuid") == uuid } }
+        RemoveDialog(
+            name = pack.optString("name"),
+            warning = if (dependants == 0) null else
+                "$dependants ${if (dependants == 1) "pack in the library depends" else "packs in the library depend"} on this one.",
+            onConfirm = {
+                onRemove(pack.optString("id"))
+                removeId = null
             },
-            onSave = {
-                transferId = null
-                onSaveCopy(transfer.optString("id"), transfer.optString("name"))
-            },
-            onDismiss = { transferId = null }
+            onDismiss = { removeId = null }
         )
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
         PageHeader(AstravaIcons.Resources, "Resource Library", "Private to ASTRA, separate from Minecraft") {
             IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh, enabled = loadState != LoadState.Loading)
-            PrimaryButton("IMPORT PACK", onImport, icon = AstravaIcons.Import, busy = importing)
+            PrimaryButton("IMPORT", onImport, icon = AstravaIcons.Import, busy = importing)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val twoPane = maxWidth >= 600.dp
@@ -128,9 +143,10 @@ internal fun ResourceManagerScreen(
                         ) { index, item ->
                             PackRow(
                                 item,
+                                assessments[item.optString("id")],
                                 Modifier.entrance(index.coerceAtMost(6)).sheetRow(first = index == 0, last = index == shown.lastIndex),
                                 enabled = !importing
-                            ) { transferId = item.optString("id") }
+                            ) { detailId = item.optString("id") }
                         }
                     }
                 }
@@ -160,7 +176,7 @@ private fun LibraryState(
         ) { SecondaryButton("TRY AGAIN", onRefresh, icon = AstravaIcons.Refresh) }
         LoadState.Ready -> StateView(
             "Your library is empty",
-            "Choose a .mcpack file. ASTRA checks its manifest and keeps a private ASTRA-only copy.",
+            "Choose a .mcpack or .mcaddon file. ASTRA checks each manifest and keeps a private copy.",
             modifier, icon = AstravaIcons.Import
         ) { PrimaryButton("CHOOSE A PACK", onImport, icon = AstravaIcons.Import, busy = importing) }
     }
@@ -171,8 +187,8 @@ private fun SummaryPanel(resources: List<JSONObject>, modifier: Modifier) {
     SidePane(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatBlock(resources.size.toString(), "Packs", Modifier.weight(1f))
-            StatBlock(resources.count { it.optBoolean("enabled") }.toString(), "Enabled", Modifier.weight(1f))
         }
+        DataRow("Stored", formatBytes(resources.sumOf { it.optLong("size_bytes") }))
         if (resources.isNotEmpty()) {
             SectionHeading("By type", Modifier.padding(top = 6.dp))
             resources.groupingBy { PackKind.of(it) }.eachCount().forEach { (kind, count) ->
@@ -182,63 +198,136 @@ private fun SummaryPanel(resources: List<JSONObject>, modifier: Modifier) {
         }
         SectionHeading("Import rules", Modifier.padding(top = 6.dp))
         Column {
-            DataRow("Format", ".mcpack")
-            DataRow("Size limit", "512 MiB")
-            DataRow("Manifest", "At archive root")
+            DataRow("Packs", ".mcpack .mcaddon")
+            DataRow("Size limit", "1 GiB")
             DataRow("Game folders", "Never modified", divider = false)
         }
     }
 }
 
+private fun versionText(version: JSONArray?): String? =
+    if (version != null && version.length() >= 3) {
+        "${version.optInt(0)}.${version.optInt(1)}.${version.optInt(2)}"
+    } else null
+
+private fun dependencies(pack: JSONObject): List<JSONObject> {
+    val array = pack.optJSONArray("dependencies") ?: return emptyList()
+    return List(array.length()) { array.optJSONObject(it) }.filterNotNull()
+}
+
+private fun missingUuids(assessment: JSONObject?): Set<String> {
+    val array = assessment?.optJSONArray("missing") ?: return emptySet()
+    return List(array.length()) { array.optJSONObject(it)?.optString("uuid").orEmpty() }.toSet()
+}
+
+/** The one problem worth showing in the list, if any. */
+private fun problemOf(assessment: JSONObject?): String? = when {
+    assessment == null -> null
+    assessment.optString("status") == "needs_newer_game" ->
+        "Needs Minecraft ${versionText(assessment.optJSONArray("required_engine")) ?: "update"}"
+    missingUuids(assessment).isNotEmpty() -> "Missing a required pack"
+    else -> null
+}
+
 @Composable
-private fun TransferDialog(
-    name: String,
+private fun PackDialog(
+    pack: JSONObject,
+    library: List<JSONObject>,
+    assessment: JSONObject?,
     minecraft: MinecraftIntegration.Status,
-    onOpen: () -> Unit,
+    onSend: () -> Unit,
     onSave: () -> Unit,
+    onRemove: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val kind = PackKind.of(pack)
     AstravaDialog(
-        title = "Use in Minecraft",
-        icon = AstravaIcons.External,
+        title = pack.optString("name", "Unnamed pack"),
+        icon = kind.icon,
         confirmLabel = "SEND TO MINECRAFT",
-        onConfirm = onOpen,
+        dismissLabel = "CLOSE",
+        onConfirm = onSend,
         onDismiss = onDismiss,
         confirmEnabled = minecraft.acceptsPacks
     ) {
-        Text(name, color = Astrava.White, style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (minecraft.acceptsPacks) {
-                "Minecraft gets temporary read access to this one pack file and imports it itself. " +
-                    "ASTRA keeps its own copy and cannot see whether the import succeeds."
-            } else {
-                "Minecraft can't receive the file directly on this device. Save a copy, then open it " +
-                    "from your file manager."
-            },
-            color = Astrava.TextSecondary, style = MaterialTheme.typography.bodyMedium
-        )
-        SecondaryButton("SAVE A COPY…", onSave, icon = AstravaIcons.Import)
+        val description = pack.optString("description")
+        if (description.isNotBlank()) {
+            Text(description, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+        }
+        val required = versionText(assessment?.optJSONArray("required_engine"))
+            ?: versionText(pack.optJSONArray("min_engine_version"))
+        Column {
+            DataRow("Type", kind.label)
+            DataRow("Version", versionText(pack.optJSONArray("version")) ?: "Unknown")
+            DataRow("Needs Minecraft", required?.let { "$it or newer" } ?: "Not stated")
+            DataRow(
+                "This device",
+                when (assessment?.optString("status")) {
+                    "compatible" -> "Version is new enough"
+                    "needs_newer_game" -> "Minecraft is too old"
+                    else -> "Cannot be checked"
+                },
+                valueColor = when (assessment?.optString("status")) {
+                    "compatible" -> Astrava.Success
+                    "needs_newer_game" -> Astrava.Danger
+                    else -> Astrava.White
+                }
+            )
+            val size = pack.optLong("size_bytes")
+            DataRow("Size", if (size > 0) formatBytes(size) else "Unknown")
+            val scripts = pack.optJSONArray("script_modules")
+            if (scripts != null && scripts.length() > 0) {
+                DataRow("Script APIs", List(scripts.length()) { scripts.optString(it) }.joinToString("\n"))
+            }
+        }
+        val needs = dependencies(pack)
+        if (needs.isNotEmpty()) {
+            val missing = missingUuids(assessment)
+            SectionHeading("Requires")
+            Column {
+                needs.forEach { need ->
+                    val uuid = need.optString("uuid")
+                    val found = library.firstOrNull { it.optString("header_uuid") == uuid }
+                    val absent = uuid in missing
+                    DataRow(
+                        found?.optString("name") ?: "Pack ${uuid.take(8)}",
+                        when {
+                            !absent -> "In library"
+                            found != null -> "Needs ${versionText(need.optJSONArray("version"))}"
+                            else -> "Not in library"
+                        },
+                        valueColor = if (absent) Astrava.Danger else Astrava.Success
+                    )
+                }
+            }
+        }
+        TransferNote("pack", minecraft.acceptsPacks)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("SAVE A COPY…", onSave, Modifier.weight(1f), icon = AstravaIcons.Import)
+            SecondaryButton(
+                "REMOVE", onRemove, Modifier.weight(1f), icon = AstravaIcons.Trash, color = Astrava.Danger
+            )
+        }
     }
 }
 
 @Composable
-private fun PackRow(item: JSONObject, modifier: Modifier, enabled: Boolean, onUse: () -> Unit) {
+private fun PackRow(
+    item: JSONObject,
+    assessment: JSONObject?,
+    modifier: Modifier,
+    enabled: Boolean,
+    onDetails: () -> Unit
+) {
     val kind = PackKind.of(item)
-    val version = item.optJSONArray("version")
-    val versionText = if (version != null && version.length() >= 3) {
-        "v${version.optInt(0)}.${version.optInt(1)}.${version.optInt(2)}"
-    } else {
-        "Version unavailable"
-    }
-    val isEnabled = item.optBoolean("enabled")
     val imported = item.optLong("imported_at_unix", 0L)
-    val dependencies = item.optJSONArray("dependencies")?.length() ?: 0
-    val details = buildList {
-        add(kind.label)
-        add(versionText)
-        if (imported > 0L) add("Imported ${formatDate(imported)}")
-        if (dependencies > 0) add("$dependencies ${if (dependencies == 1) "dependency" else "dependencies"}")
-    }.joinToString("  ·  ")
+    val size = item.optLong("size_bytes")
+    val details = listOfNotNull(
+        kind.label,
+        versionText(item.optJSONArray("version"))?.let { "v$it" },
+        if (size > 0) formatBytes(size) else null,
+        if (imported > 0L) "Imported ${formatDate(imported)}" else null
+    ).joinToString("  ·  ")
 
     Row(
         modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -254,9 +343,9 @@ private fun PackRow(item: JSONObject, modifier: Modifier, enabled: Boolean, onUs
             )
             Text(details, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            StatusChip(if (isEnabled) "Enabled" else "Disabled", if (isEnabled) Tone.SUCCESS else Tone.NEUTRAL)
+            problemOf(assessment)?.let { StatusChip(it, Tone.ERROR) }
         }
         Spacer(Modifier.width(12.dp))
-        SecondaryButton("USE", onUse, enabled = enabled)
+        SecondaryButton("DETAILS", onDetails, enabled = enabled)
     }
 }

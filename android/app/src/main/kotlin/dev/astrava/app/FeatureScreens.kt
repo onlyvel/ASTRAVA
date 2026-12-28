@@ -1,5 +1,12 @@
 package dev.astrava.app
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import dev.astrava.diagnostics.AstraLog
+import dev.astrava.platform.ContentLibrary
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -240,11 +247,18 @@ internal fun GameHostScreen(
 }
 
 @Composable
-internal fun SettingsScreen() {
+internal fun SettingsScreen(
+    usage: ContentLibrary.Usage?,
+    onRefreshUsage: () -> Unit,
+    onCleanUp: () -> Unit
+) {
     val context = LocalContext.current
     val prefs = LocalUiPrefs.current
+    var log by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { onRefreshUsage() }
+    log?.let { text -> LogDialog(text, onCleared = { log = "" }, onDismiss = { log = null }) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(AstravaIcons.Settings, "Settings", "Interface feel and app facts") {
+        PageHeader(AstravaIcons.Settings, "Settings", "Interface, storage and diagnostics") {
             SecondaryButton("ANDROID APP INFO", {
                 val intent = Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -273,7 +287,32 @@ internal fun SettingsScreen() {
                     ) { prefs.updateHaptics(it) }
                 }
             }
-            SectionCard("Built in", Modifier.entrance(1).fillMaxWidth()) {
+            SectionCard("Storage", Modifier.entrance(1).fillMaxWidth()) {
+                if (usage == null) {
+                    DataRow("Status", "Measuring…", divider = false)
+                } else {
+                    DataRow("Packs", formatBytes(usage.packs))
+                    DataRow("Worlds", formatBytes(usage.worlds))
+                    DataRow("Temporary files", formatBytes(usage.temporary))
+                    DataRow("Free on device", formatBytes(usage.free), divider = false)
+                }
+                SecondaryButton(
+                    "CLEAR TEMPORARY FILES", onCleanUp,
+                    Modifier.padding(top = 8.dp), icon = AstravaIcons.Trash
+                )
+            }
+            SectionCard("Diagnostics", Modifier.entrance(2).fillMaxWidth()) {
+                Text(
+                    "Imports, errors and crashes are noted in a private log on this device. " +
+                        "Nothing is sent anywhere.",
+                    color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall
+                )
+                SecondaryButton(
+                    "VIEW LOG", { log = AstraLog.read() },
+                    Modifier.padding(top = 8.dp), icon = AstravaIcons.Code
+                )
+            }
+            SectionCard("Built in", Modifier.entrance(3).fillMaxWidth()) {
                 SettingRow(AstravaIcons.Phone, "Orientation", "The launcher always runs in landscape.", "Landscape")
                 SettingRow(AstravaIcons.Storage, "Storage", "Projects and packs stay in app-private storage.", "Private")
                 SettingRow(AstravaIcons.Shield, "Backup", "Android backup is turned off for ASTRA data.", "Off")
@@ -282,6 +321,37 @@ internal fun SettingsScreen() {
                     last = true
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LogDialog(text: String, onCleared: () -> Unit, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    AstravaDialog(
+        title = "Diagnostic log",
+        icon = AstravaIcons.Code,
+        confirmLabel = "COPY",
+        confirmEnabled = text.isNotEmpty(),
+        dismissLabel = "CLOSE",
+        onConfirm = {
+            clipboard.setText(AnnotatedString(text))
+            onDismiss()
+        },
+        onDismiss = onDismiss
+    ) {
+        // Newest first, so what just happened is visible without scrolling.
+        Text(
+            if (text.isEmpty()) "The log is empty." else
+                text.trimEnd().lines().takeLast(60).asReversed().joinToString("\n"),
+            color = Astrava.TextSecondary,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        )
+        if (text.isNotEmpty()) {
+            SecondaryButton("CLEAR LOG", {
+                AstraLog.clear()
+                onCleared()
+            }, icon = AstravaIcons.Trash)
         }
     }
 }

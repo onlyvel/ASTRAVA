@@ -27,12 +27,12 @@ A first run on a real device (Infinix X6882, Android 14, game 1.26.71.1,
 arm64) read the game and loaded its supporting libraries, including
 `libpairipcore.so`, then aborted while loading `libminecraftpe.so`: "Pointer tag
 ... was truncated", raised from one of the library's static constructors. That is
-Android's heap pointer tagging, not the game's protection. ASTRA now turns
-tagging off with `android:allowNativeHeapPointerTagging="false"`. This applies to
-the whole app (a small loss of memory hardening), and Android says the switch
-will be removed in a future version. Whether the library then loads has not been
-confirmed yet. If the game's protection refuses to run outside its own app, this
-route ends there; ASTRA does not work around it.
+Android's heap pointer tagging, not the game's protection. An experiment that
+turned tagging off with `android:allowNativeHeapPointerTagging="false"` was
+followed by heap corruption ("Scudo ERROR: corrupted chunk header"), so tagging
+was restored and ASTRA no longer loads the game's libraries at all. If the game's
+protection refuses to run outside its own app, this route ends there; ASTRA does
+not work around it.
 
 It does **not** start the game, patch anything, or create game data. A passing
 report means the libraries load, not that the game would run.

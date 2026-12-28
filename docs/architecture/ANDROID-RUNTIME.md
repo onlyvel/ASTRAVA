@@ -9,16 +9,28 @@
 - Activities should use the shared runtime instead of constructing their own `SystemApiClient`.
 - The runtime does not own presentation state; a separately developed UI can call its typed entry points.
 
-## Resource import pipeline
+## Content import pipeline
 
-- The UI must launch Android's document picker; the runtime never scans shared storage.
-- The first supported archive type is `.mcpack` only. `.mcaddon` and `.mcworld` are intentionally rejected until their multi-pack/world formats have dedicated handlers.
-- `AstravaRuntime.importResource(uri)` accepts a content URI returned by the user's explicit document-picker selection.
-- The selected content URI is streamed into ASTRAVA-private storage with a 512 MiB cap.
-- The archive is not extracted. Only a root-level `manifest.json` is read, with a 256 KiB cap, and the Rust resource manager performs canonical manifest validation.
-- The registered archive remains in ASTRAVA's private `files/resources/imports` directory. An app-private index maps the Rust resource ID to its archive filename.
-- Failed registration removes the temporary archive. Failed archive-index persistence attempts to remove the catalog record as well.
-- Importing a pack into ASTRAVA does not install it into, or modify, the separate Minecraft application.
+`ContentLibrary` (`runtime.content`) is the only way files enter ASTRA.
+
+- The UI launches Android's document picker; ASTRA never scans shared storage.
+- Accepted: `.mcpack`, `.mcaddon`, `.mcworld`, `.mctemplate` and `.zip`. The content, not the extension, decides what each one is.
+- The document is copied into `files/staging` (1 GiB limit, free space checked first), then inspected by `ArchiveInspector`.
+- A pack's `manifest.json` may be at the root or inside folders. Add-ons may hold several pack folders or nested `.mcpack` files. Packs and worlds found inside folders are re-zipped into files ASTRA names itself; nothing is unpacked under a path taken from the archive.
+- Archives with traversal or absolute paths, more than 30,000 files, or that unpack past the size budget are refused.
+- Rust validates each manifest (comments, trailing commas, a byte order mark and script module dependencies are accepted). A newer version of a pack already in the library replaces it; the same or an older one is skipped.
+- Worlds are recognised by `level.dat`. Its name, game mode, last-played time and game version are shown; an unreadable `level.dat` leaves those unknown.
+- Packs are stored as `files/resources/imports/<id>.mcpack` (or `.mctemplate`), worlds as `files/worlds/<id>.mcworld`. Removing an item deletes the record and ASTRA's copy.
+- Staging and `.part` leftovers are cleared at startup.
+- Importing into ASTRA does not install anything into, or modify, the separate Minecraft application.
+
+## Compatibility
+
+`resource.compatibility` compares each pack's `min_engine_version` with the installed Minecraft version name and lists dependencies that are absent or too old. It says nothing about whether the pack's content works.
+
+## Diagnostics
+
+`AstraLog` keeps a rolling log (two files of about 128 KiB) in `files/logs`, including uncaught crash traces. It is shown under Settings and never uploaded.
 
 ## Minecraft launch adapter
 
@@ -26,7 +38,7 @@
 Minecraft Bedrock package (`com.mojang.minecraftpe`).
 
 - Android package visibility is declared through a narrow `<queries>` package entry.
-- `AstravaRuntime.isMinecraftInstalled()` reports whether Android can see the package.
+- `MinecraftIntegration.inspect()` reports whether Android can see the package, its version and whether it accepts pack files.
 - `AstravaRuntime.launchMinecraft()` initializes the runtime and requests launch on the Android main thread.
 - Launch is explicit; ASTRAVA never opens Minecraft automatically during startup.
 - A `Launched` result means Android accepted the launch request, not that Minecraft finished loading or entered a world.
@@ -39,7 +51,7 @@ The UI implementation can use:
 
 - `(application as AstravaApplication).runtime.initialize()` to ensure System Core is ready.
 - `(application as AstravaApplication).runtime.dispatch(action, payload)` for supported System API actions.
-- `(application as AstravaApplication).runtime.isMinecraftInstalled()` to show installation availability.
+- `MinecraftIntegration.inspect(context)` to show installation availability.
 - `(application as AstravaApplication).runtime.launchMinecraft()` from an explicit user action. Call it in a lifecycle-aware coroutine and handle every `MinecraftLaunchManager.LaunchResult` variant.
 
 The launch adapter is not a Minecraft runtime, renderer, mod loader, or game-process

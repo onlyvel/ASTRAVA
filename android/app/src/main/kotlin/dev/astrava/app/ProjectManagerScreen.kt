@@ -81,10 +81,7 @@ internal fun ProjectManagerScreen(
                     }
                     if (!twoPane && activeProjectId != null) {
                         item(key = "session") {
-                            Column(Modifier.padding(bottom = 8.dp).astravaPanel().padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Session(active, activeProjectId, projects.size, onClose)
-                            }
+                            SessionBar(active, onClose)
                         }
                     }
                     if (projects.isEmpty()) {
@@ -217,6 +214,24 @@ private fun ProjectState(loadState: LoadState, onRefresh: () -> Unit, onCreate: 
             "A project is a local record with a name, description and session history.",
             modifier, icon = AstravaIcons.Projects
         ) { PrimaryButton("CREATE FIRST PROJECT", onCreate, icon = AstravaIcons.Add) }
+    }
+}
+
+/** One line for the open session where there is no room for a side pane. */
+@Composable
+private fun SessionBar(project: JSONObject?, onClose: () -> Unit) {
+    Row(
+        Modifier.padding(bottom = 8.dp).fillMaxWidth().astravaPanel()
+            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("SESSION OPEN", color = Astrava.Success, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(project?.optString("name") ?: "Active project", color = Astrava.White,
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        SecondaryButton("CLOSE", onClose, icon = AstravaIcons.Close)
     }
 }
 

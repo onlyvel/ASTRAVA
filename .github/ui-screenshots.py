@@ -163,7 +163,7 @@ def is_compact():
 
 def rail_nodes():
     # Compact rails sit beside the display cutout; wide ones have a wordmark on top.
-    limit = (136 if is_compact() else 212) * dp_scale()
+    limit = (136 if is_compact() else 290) * dp_scale()
     top_edge = 0 if is_compact() else 64 * dp_scale()
     return [(t, d, box) for t, d, box in nodes()
             if (t or d) and box[2] <= limit and box[1] >= top_edge and box[0] < limit]
@@ -341,6 +341,9 @@ def tour(profile, tag):
             continue
         if navigate(labels):
             shot(f"{tag}-{name}")
+            if name == "overlay":
+                time.sleep(3)
+                shot(f"{tag}-{name}-settled")
 
 
 def create_project(name):
@@ -401,7 +404,9 @@ def main():
                 shot("a4-dialog-create")
                 hide_keyboard()
                 tap("CANCEL")
-            if tap("Delete", rightmost=True):
+            deletes = [b for _, d, b in nodes() if d == "Delete"]
+            if deletes:
+                tap_box(max(deletes, key=lambda b: b[1]))
                 shot("a5-dialog-delete")
                 tap("CANCEL")
         if navigate(SECTIONS["host"]):

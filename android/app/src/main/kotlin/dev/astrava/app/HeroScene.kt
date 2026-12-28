@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -200,9 +201,11 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val free = maxWidth - reservedStart
         val visible = free >= 130.dp
-        val block = minOf(maxHeight / 17f, free / 11.5f, 26.dp)
+        // The top band belongs to the status chips, so the scene is sized and centred below it.
+        val headroom = 32.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val block = minOf((maxHeight - headroom) / 16.4f, free / 11.5f, 36.dp).coerceAtLeast(1.dp)
         val centreX = if (visible) maxWidth - free / 2f else maxWidth * 0.75f
-        val centreY = maxHeight / 2f + block * 0.45f
+        val centreY = headroom + (maxHeight - headroom) / 2f + block * 0.55f
 
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1426), Color(0xFF111C32), Color(0xFF17243C))))

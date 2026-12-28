@@ -307,21 +307,26 @@ private fun StatusStrip(state: DashboardState, onNavigate: (AstravaSection) -> U
         ),
         StripCell("Game host", "In-app play", "Not available", AstravaSection.GAME_HOST, AstravaIcons.Cube)
     )
-    Column(Modifier.entrance(3).fillMaxWidth().astravaPanel()) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.entrance(3).fillMaxWidth()) {
+    // Narrow cells keep the words and give up the two decorative icons.
+    val tight = maxWidth / (if (folded) 2 else cells.size) / fontScale < 160.dp
+    Column(Modifier.fillMaxWidth().astravaPanel()) {
         cells.chunked(if (folded) 2 else cells.size).forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Astrava.Hairline))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 row.forEachIndexed { index, cell ->
                     if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Astrava.Hairline))
-                    StripButton(cell, Modifier.weight(1f).fillMaxHeight()) { onNavigate(cell.destination) }
+                    StripButton(cell, tight, Modifier.weight(1f).fillMaxHeight()) { onNavigate(cell.destination) }
                 }
             }
         }
     }
+    }
 }
 
 @Composable
-private fun StripButton(cell: StripCell, modifier: Modifier, onClick: () -> Unit) {
+private fun StripButton(cell: StripCell, tight: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Tappable(
         onClick = onClick,
         modifier = modifier.heightIn(min = 68.dp),
@@ -330,14 +335,18 @@ private fun StripButton(cell: StripCell, modifier: Modifier, onClick: () -> Unit
         pressedFill = SolidColor(Astrava.Secondary),
         borderColor = Color.Transparent
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (tight) 9.dp else 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(cell.icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                if (!tight) {
+                    Icon(cell.icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(cell.label.uppercase(), modifier = Modifier.weight(1f), color = Astrava.Silver,
                     style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
-                    modifier = Modifier.size(12.dp))
+                if (!tight) {
+                    Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
+                        modifier = Modifier.size(12.dp))
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(cell.value, color = Astrava.White, style = MaterialTheme.typography.titleSmall,

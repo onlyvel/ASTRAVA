@@ -34,13 +34,12 @@
 
 ## Minecraft launch adapter
 
-`MinecraftLaunchManager` is the Android platform adapter for opening the official
-Minecraft Bedrock package (`com.mojang.minecraftpe`).
+`MinecraftLaunchManager` is the Android platform adapter for opening the official Minecraft Bedrock package (`com.mojang.minecraftpe`).
 
 - Android package visibility is declared through a narrow `<queries>` package entry.
 - `MinecraftIntegration.inspect()` reports whether Android can see the package, its version and whether it accepts pack files.
 - `AstravaRuntime.launchMinecraft()` initializes the runtime and requests launch on the Android main thread.
-- Launch is explicit; ASTRAVA never opens Minecraft automatically during startup.
+- Launch is explicit; ASTRA never opens Minecraft automatically during startup.
 - A `Launched` result means Android accepted the launch request, not that Minecraft finished loading or entered a world.
 - Missing package, missing launch activity, and Android launch errors are returned as distinct outcomes.
 - The adapter does not read, enumerate, copy, modify, or migrate Minecraft app data.
@@ -54,22 +53,29 @@ The UI implementation can use:
 - `MinecraftIntegration.inspect(context)` to show installation availability.
 - `(application as AstravaApplication).runtime.launchMinecraft()` from an explicit user action. Call it in a lifecycle-aware coroutine and handle every `MinecraftLaunchManager.LaunchResult` variant.
 
-The launch adapter is not a Minecraft runtime, renderer, mod loader, or game-process
-integration. Entering a world and transferring launcher-managed content require
-separate supported capabilities and explicit user actions.
-
+The launch adapter is not a Minecraft runtime, renderer, mod loader, or game-process integration. Entering a world and transferring launcher-managed content require separate supported capabilities and explicit user actions.
 
 ## In-app Game Host status
 
-The Game Host destination is a truthful capability/status surface, not a game
-renderer. The current build does not embed Minecraft. Its explicit external
-launch action opens the official Minecraft application through Android.
+The Game Host destination is a truthful capability/status surface, not a game renderer. The current build does not embed Minecraft. Its external launch action opens the official Minecraft application through Android.
 
-The static runtime test inventories package metadata, APK libraries, assets and
-DEX entries. It intentionally does not load Minecraft native libraries or
-define Minecraft classes in ASTRA. A passing static inspection does not establish
-native compatibility, game startup, rendering, input, or world loading.
+The static runtime test inventories package metadata, APK libraries, assets and DEX entries. It intentionally does not load Minecraft native libraries or define Minecraft classes in ASTRA. A passing static inspection does not establish native compatibility, game startup, rendering, input, or world loading.
 
-Do not label the static inspection as an in-app launch test. A real embedded host
-requires a supported and authorized game-host integration and a verified rendering
-surface; do not attempt to bypass Android sandboxing or patch protected game code.
+### LeviLauncher architecture findings
+
+LeviLauncher is useful as an architectural reference, but it is not an Activity-embedding recipe:
+
+- Its launch path enters launcher-owned loading and game Activities, rather than starting the official Minecraft launch Activity.
+- Its game Activity is backed by an Android GameActivity implementation in a dedicated Minecraft module.
+- Its runtime preparation, preloader integration, native build configuration, resources and class/native loading are part of a coordinated runtime. Copying only its Activity declaration or calling `System.loadLibrary` cannot reproduce that environment.
+- The public LeviLauncher Android repository declares Apache-2.0. That license applies to that repository's licensed code, not automatically to Minecraft binaries, Mojang assets, third-party submodules, or separately licensed components.
+- The referenced `preloader-android` repository does not declare a repository license in its GitHub metadata. ASTRA must not vendor or redistribute it until the maintainers provide clear reuse permission and the dependency's complete licensing is reviewed.
+- ASTRA must not copy, package, patch, or redistribute proprietary Minecraft code/assets. A user-installed Minecraft APK does not itself grant ASTRA permission to repackage its runtime.
+
+### Required gate before implementation
+
+A real host implementation can proceed only after identifying a legally reusable, version-compatible runtime integration path and its complete dependency/licensing requirements. It must also define how the user-authorized game installation is prepared without bypassing Android's app sandbox. Then the host Activity, rendering surface, input, audio, lifecycle, and process ownership can be implemented and tested as one system.
+
+Do not use arbitrary class-loader tricks, hidden APIs, private app-data access, privileged permission workarounds, native allocator changes, or patched game binaries to bridge the gap. The earlier native-load crashes are evidence that loading a foreign `.so` is not a supported substitute for the game's own process setup.
+
+Do not label static inspection as an in-app launch test. Until the required gate is met and gameplay is demonstrated on-device, the in-app host remains unimplemented.

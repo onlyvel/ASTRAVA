@@ -178,3 +178,18 @@ The user's target is Minecraft 1.26.71.1 on Android 14 / ARM64. Upstream release
 #### Engineering decision
 
 Do not add a fake `MinecraftActivity`, a bare AndroidX GameActivity dependency, or another `dlopen(libminecraftpe.so)` experiment: none recreates the required package/class/native runtime. Do not vendor `libgxcore.so`, proprietary Minecraft libraries, or unlicensed compatibility code. The next legitimate implementation route is to obtain a clear upstream integration/redistribution permission and a reproducible source/dependency set, or develop a clean-room adapter against documented, legally usable interfaces. Until then, ASTRA's external launcher remains explicitly external and the in-app host remains unavailable.
+
+
+### Final native-source audit (2026-12-29)
+
+A further inspection of the upstream native tree and its end-to-end test documentation resolves several remaining ambiguities:
+
+- Upstream `e2e/README.md` explicitly identifies `libgxcore.so` as a **closed prebuilt**. The E2E test uses a placeholder app installed as `com.mojang.minecraftpe`, not a real Minecraft installation. It verifies the launcher's own preparation, Activity, native loading, EGL surface, input, and lifecycle against that placeholder. It does not prove a real Minecraft build can launch, and it does not make the closed native bridge source available.
+- Upstream `app/build.gradle` expects the packed `libgxcore.so` to be supplied externally through `levi.gxcoreBundle` / `LEVI_GXCORE_BUNDLE`. The public source tree does not contain a reproducible build target for that binary. The Kotlin ZIP-bundle extractor only extracts embedded libraries; it is not the implementation of the runtime loader.
+- The visible `:minecraft` `MainActivity` is a launcher-maintained compatibility class extending AndroidX Games `GameActivity`. It declares a broad Mojang-compatible Java/JNI contract used by the native game. It is not the Minecraft game implementation and cannot render the real game without the corresponding authorized native game libraries and complete preparation pipeline.
+- The public `preloader-android` tree contains C++ source for mod lifecycle, signature rules, game hooks, input and mod bridges. Its CMake target links a prebuilt `libGlossHook.a` for ARM64/ARM. This is a mod/preloader subsystem, not the missing `gxcore` runtime dependency-graph loader. The repository has no declared SPDX license, no visible root README or LICENSE in the inspected tree, and the static GlossHook archive's provenance/license is also unresolved.
+- The upstream E2E README confirms that the preloader hooks find nothing in the placeholder game and the test continues. That is further evidence that a green placeholder E2E run is not a real-game compatibility result.
+
+**Final source-audit conclusion:** the public LeviLauncher source is useful for understanding the Activity contract, preparation sequence, and mod preloader, but it does not provide a complete, source-buildable, clearly licensed native runtime bridge. There is no safe code-only change ASTRA can make to turn its current external launch into an internal Minecraft session. Do not copy `libgxcore.so`, `libGlossHook.a`, or proprietary game binaries; do not substitute a guessed JNI implementation or a direct native loader.
+
+**Next valid input needed:** a maintainer-provided source/build recipe and explicit reuse license for the runtime bridge and its dependencies, or a separately documented integration interface with clear permission. If that cannot be obtained, ASTRA must keep the internal host marked unavailable rather than claim completion. The existing private-storage separation and explicit user-consent rules remain unchanged.

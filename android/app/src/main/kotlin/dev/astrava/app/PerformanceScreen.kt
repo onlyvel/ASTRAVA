@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,7 +82,7 @@ internal fun PerformanceScreen() {
             }
             if (stacked) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxSize().pageScroll(),
                     verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
                 ) {
                     usage(Modifier.fillMaxWidth())
@@ -92,10 +90,10 @@ internal fun PerformanceScreen() {
                 }
             } else {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1f).fillMaxHeight().pageScroll()) {
                         usage(Modifier.fillMaxWidth())
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1f).fillMaxHeight().pageScroll()) {
                         facts(Modifier.fillMaxWidth())
                     }
                 }

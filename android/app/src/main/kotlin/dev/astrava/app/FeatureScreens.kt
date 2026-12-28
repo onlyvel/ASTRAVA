@@ -27,9 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -115,7 +113,7 @@ private fun BriefPage(
             }
             if (stacked) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxSize().pageScroll(),
                     verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
                 ) {
                     statement(Modifier.fillMaxWidth())
@@ -123,10 +121,10 @@ private fun BriefPage(
                 }
             } else {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-                    Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1.15f).fillMaxHeight().pageScroll()) {
                         statement(Modifier.fillMaxWidth())
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1f).fillMaxHeight().pageScroll()) {
                         ledger(Modifier.fillMaxWidth())
                     }
                 }
@@ -260,7 +258,7 @@ internal fun SettingsScreen() {
             }, icon = AstravaIcons.External)
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
         ) {
             if (prefs != null) {
@@ -396,7 +394,7 @@ internal fun AboutScreen(core: CoreInfo) {
             }
             if (stacked) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxSize().pageScroll(),
                     verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
                 ) {
                     identity(Modifier.fillMaxWidth())
@@ -405,12 +403,12 @@ internal fun AboutScreen(core: CoreInfo) {
             } else {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        Modifier.weight(1f).fillMaxHeight().pageScroll(),
                         verticalArrangement = Arrangement.Center
                     ) {
                         identity(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                     }
-                    Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(1.2f).fillMaxHeight().pageScroll()) {
                         details(Modifier.fillMaxWidth())
                     }
                 }

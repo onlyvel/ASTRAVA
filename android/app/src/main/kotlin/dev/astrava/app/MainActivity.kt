@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
                 refreshResourceLibrary()
                 refreshWorldLibrary()
                 runtime.content.cleanUp()
+            } catch (error: CancellationException) {
+                throw error // The screen went away; nothing failed.
             } catch (error: Exception) {
                 onCoreFailure("System Core unavailable · ${error.message ?: "initialization failed"}")
             } catch (_: LinkageError) {
@@ -173,6 +175,8 @@ class MainActivity : ComponentActivity() {
             projectItems = items
             projectLoadState = LoadState.Ready
             onCoreReachable()
+        } catch (error: CancellationException) {
+            throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
             projectLoadState = LoadState.Failed(error.message ?: "Unable to load project library.")
         } catch (_: LinkageError) {
@@ -192,6 +196,8 @@ class MainActivity : ComponentActivity() {
             responseData((application as AstravaApplication).runtime.dispatch(action, payload))
             projectNotice = Notice(success, Tone.SUCCESS)
             refreshProjectLibrary()
+        } catch (error: CancellationException) {
+            throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
             projectNotice = Notice(error.message ?: failure, Tone.ERROR)
         } catch (_: LinkageError) {
@@ -236,6 +242,8 @@ class MainActivity : ComponentActivity() {
             resourceLoadState = LoadState.Ready
             onCoreReachable()
             refreshCompatibility()
+        } catch (error: CancellationException) {
+            throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
             resourceLoadState = LoadState.Failed(error.message ?: "Unable to load resource library.")
         } catch (_: LinkageError) {
@@ -256,6 +264,8 @@ class MainActivity : ComponentActivity() {
             val payload = JSONObject().put("game_version", minecraft.versionName ?: JSONObject.NULL)
             val data = responseData(runtime.dispatch("resource.compatibility", payload))
             assessments = data.objects("packs").associateBy { it.optString("id") }
+        } catch (error: CancellationException) {
+            throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
             AstraLog.error("Compatibility check failed", error)
             assessments = emptyMap()
@@ -270,6 +280,8 @@ class MainActivity : ComponentActivity() {
             worldItems = responseData(runtime.dispatch("world.list", JSONObject())).objects("worlds")
             worldLoadState = LoadState.Ready
             onCoreReachable()
+        } catch (error: CancellationException) {
+            throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
             worldLoadState = LoadState.Failed(error.message ?: "Unable to load worlds.")
         } catch (_: LinkageError) {
@@ -409,6 +421,8 @@ class MainActivity : ComponentActivity() {
                     is MinecraftLaunchManager.LaunchResult.Failed ->
                         launchNotice = Notice("Launch failed: ${result.reason}", Tone.ERROR)
                 }
+            } catch (error: CancellationException) {
+                throw error // The screen went away; nothing failed.
             } catch (error: Exception) {
                 AstraLog.error("Launch failed", error)
                 launchNotice = Notice("Launch unavailable: ${error.message ?: "unknown error"}", Tone.ERROR)

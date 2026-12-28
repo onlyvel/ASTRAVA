@@ -133,3 +133,19 @@ The native dependency review found an important limitation:
 ### Submodule license clarification
 
 The pinned `libHttpClient` submodule commit `f8ae1d9cf931d9d55542865eee395adca5bdbe41` contains an MIT `LICENSE.md` and a `NOTICE.txt` / third-party notices in its upstream tree. This is a clearer baseline than the preloader submodule, but it is not blanket clearance for every nested or bundled dependency: ASTRA would still need to preserve the MIT notice and audit the pinned commit's third-party notices and build outputs before reuse. The preloader remains without a declared license in the inspected public repository. Neither submodule is being added to ASTRA.
+
+
+### Current launch-path audit (2026-12-28)
+
+A direct audit of the current ASTRA call chain confirms why the existing launch button leaves ASTRA:
+
+- `MainActivity.onLaunchAction()` checks the installed package and calls `launchMinecraft()` when Minecraft is installed.
+- `launchMinecraft()` delegates to `AstravaRuntime.launchMinecraft()`.
+- The runtime delegates to `MinecraftLaunchManager.launch()`.
+- `MinecraftLaunchManager.launch()` calls `PackageManager.getLaunchIntentForPackage("com.mojang.minecraftpe")` and starts that intent with `FLAG_ACTIVITY_NEW_TASK`.
+
+This path explicitly asks Android to start the official Minecraft application. It cannot display Minecraft inside ASTRA's Activity, regardless of UI state or launch-button styling.
+
+The current `GameHostService` is declared in the `:gamehost` process and runs `GameRuntimeProbe`; it is not a game Activity and does not create a rendering surface. The probe only inventories public package metadata, APK libraries, assets, and DEX entries. Its passing result must not be presented as an in-app launch.
+
+**Implementation consequence:** do not wire the current external launch adapter to any UI state labelled “in-app”. A real in-app route requires a separately validated runtime-preparation and GameActivity implementation, including a legally reusable native bridge and version-compatible dependencies. Until that exists, the external launch path and the experimental host diagnostic must remain clearly distinct. The primary in-app launch acceptance test remains: cold-start Minecraft into an Activity owned by ASTRA, render the game, accept touch input, enter a world, survive pause/resume, and exit cleanly on the target Android device.

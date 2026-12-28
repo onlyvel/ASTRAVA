@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +25,10 @@ internal fun RuntimeTestDialog(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) {
         report = try {
             GameHostClient.runTest(context) { if (it.isNotBlank()) report = it }
-        } catch (error: RuntimeException) {
-            "FAIL Runtime test: ${error.message}"
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            "FAIL Runtime test: ${error.message ?: error.javaClass.simpleName}"
         }
         running = false
     }

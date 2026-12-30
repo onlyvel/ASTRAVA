@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private var worldLoadState by mutableStateOf<LoadState>(LoadState.Loading)
     private var assessments by mutableStateOf<Map<String, JSONObject>>(emptyMap())
     private var storageUsage by mutableStateOf<ContentLibrary.Usage?>(null)
+    // A pack or world picked on Home, to be shown by its library page.
+    private var focusItem by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -476,7 +478,17 @@ class MainActivity : ComponentActivity() {
         onNavigate: (AstravaSection) -> Unit
     ) {
         when (section) {
-            AstravaSection.HOME -> HomeDashboard(dashboardState(), onLaunch = { onLaunchAction() }, onNavigate = onNavigate)
+            AstravaSection.HOME -> HomeDashboard(
+                dashboardState(),
+                onLaunch = { onLaunchAction() },
+                onNavigate = onNavigate,
+                onOpenItem = { item ->
+                    focusItem = item.id
+                    onNavigate(if (item.isWorld) AstravaSection.WORLDS else AstravaSection.RESOURCES)
+                },
+                onImport = onImport,
+                onDismissNotice = { resourceNotice = null }
+            )
             AstravaSection.GAME_HOST -> GameHostScreen(
                 minecraft = minecraft,
                 onLaunchExternal = { onLaunchAction() }
@@ -515,7 +527,9 @@ class MainActivity : ComponentActivity() {
                 onRefresh = {
                     if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
                     lifecycleScope.launch { refreshResourceLibrary() }
-                }
+                },
+                focusId = focusItem,
+                onFocusHandled = { focusItem = null }
             )
             AstravaSection.WORLDS -> WorldsScreen(
                 worlds = worldItems,
@@ -535,7 +549,9 @@ class MainActivity : ComponentActivity() {
                 onRefresh = {
                     if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
                     lifecycleScope.launch { refreshWorldLibrary() }
-                }
+                },
+                focusId = focusItem,
+                onFocusHandled = { focusItem = null }
             )
             AstravaSection.MODS -> ModsScreen(
                 behaviorPacks = resourceItems.count { it.optString("kind") == "behavior_pack" }
@@ -563,10 +579,29 @@ class MainActivity : ComponentActivity() {
             coreTone = coreTone,
             minecraft = minecraft,
             launchNotice = launchNotice,
+            libraryNotice = resourceNotice,
             projectCount = projectItems.size.takeIf { projectsKnown },
             activeProjectName = projectItems.firstOrNull { it.optString("id") == activeProjectId }?.optString("name"),
             resourceCount = resourceItems.size.takeIf { resourcesKnown },
-            worldCount = worldItems.size.takeIf { worldLoadState == LoadState.Ready || worldItems.isNotEmpty() }
+            worldCount = worldItems.size.takeIf { worldLoadState == LoadState.Ready || worldItems.isNotEmpty() },
+            recent = recentItems()
         )
+    }
+
+    /** The newest packs and worlds, newest first. */
+    private fun recentItems(): List<RecentItem> {
+        val packs = resourceItems.map { pack ->
+            val kind = PackKind.of(pack)
+            pack.optLong("imported_at_unix") to RecentItem(
+                pack.optString("id"), pack.optString("name", "Unnamed pack"), kind.label, kind.icon, isWorld = false
+            )
+        }
+        val worlds = worldItems.map { world ->
+            world.optLong("imported_at_unix") to RecentItem(
+                world.optString("id"), world.optString("name", "Unnamed world"), "World",
+                AstravaIcons.Globe, isWorld = true
+            )
+        }
+        return (packs + worlds).sortedByDescending { it.first }.take(3).map { it.second }
     }
 }

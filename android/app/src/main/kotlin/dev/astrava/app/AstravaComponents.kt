@@ -3,12 +3,12 @@ package dev.astrava.app
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -17,9 +17,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +29,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,21 +48,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlin.math.roundToInt
 
 internal enum class Tone { NEUTRAL, PROGRESS, SUCCESS, ERROR }
 
@@ -90,17 +89,42 @@ internal fun Tone.color(): Color = when (this) {
     Tone.ERROR -> Astrava.Danger
 }
 
+internal fun plural(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
+
+// ---------------------------------------------------------------- the facet
+
+/** Horizontal run of the emblem's right leg per unit of height (about 20 degrees). */
+internal const val FACET_SLANT = 0.364f
+
+/** A slanted stroke at the emblem's angle: marks the current destination or row. */
+internal fun DrawScope.drawFacetMark(left: Float, centerY: Float, height: Float, width: Float, color: Color) {
+    val run = height * FACET_SLANT
+    val top = centerY - height / 2f
+    drawPath(
+        Path().apply {
+            moveTo(left, top)
+            lineTo(left + width, top)
+            lineTo(left + width + run, top + height)
+            lineTo(left + run, top + height)
+            close()
+        },
+        color
+    )
+}
+
 // ---------------------------------------------------------------- surfaces
 
-/** The one raised surface: a chamfered sheet with a short silver keel on its top edge. */
+/** A flat pane that lists and inspectors sit on. */
+internal fun Modifier.paneSurface(): Modifier =
+    clip(Astrava.PanelShape)
+        .background(Astrava.Pane)
+        .border(1.dp, Astrava.Line, Astrava.PanelShape)
+
+/** A floating surface: dialogs and the "More" panel. */
 internal fun Modifier.astravaPanel(): Modifier =
     clip(Astrava.PanelShape)
-        .background(Astrava.SheetFill)
-        .border(1.dp, Astrava.Edge, Astrava.PanelShape)
-        .drawWithContent {
-            drawContent()
-            drawRect(Astrava.Silver, Offset.Zero, Size(28.dp.toPx(), 2.dp.toPx()))
-        }
+        .background(Astrava.Surface)
+        .border(1.dp, Astrava.LineBright, Astrava.PanelShape)
 
 /** A hairline along the bottom edge, for rows inside a surface. */
 internal fun Modifier.hairlineBelow(visible: Boolean = true): Modifier =
@@ -109,56 +133,8 @@ internal fun Modifier.hairlineBelow(visible: Boolean = true): Modifier =
         drawRect(Astrava.Hairline, Offset(0f, size.height - stroke), Size(size.width, stroke))
     }
 
-/** A slanted stroke at the angle of the emblem's legs; marks headings. */
-@Composable
-internal fun Slash(color: Color = Astrava.Silver, height: Dp = 11.dp) {
-    Canvas(Modifier.size(height * 0.62f, height)) {
-        val slant = size.width * 0.55f
-        drawPath(
-            Path().apply {
-                moveTo(slant, 0f)
-                lineTo(size.width, 0f)
-                lineTo(size.width - slant, size.height)
-                lineTo(0f, size.height)
-                close()
-            },
-            color
-        )
-    }
-}
-
-/** Small capitals heading for a group of rows. */
-@Composable
-internal fun SectionHeading(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
-        Slash()
-        Spacer(Modifier.width(8.dp))
-        Text(text.uppercase(), color = Astrava.Silver, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-/** A sheet holding one titled group. */
-@Composable
-internal fun SectionCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(modifier.astravaPanel().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        SectionHeading(title, Modifier.padding(bottom = 6.dp))
-        content()
-    }
-}
-
-/** Plate holding a line icon, for list rows. */
-@Composable
-internal fun IconTile(icon: ImageVector, size: Dp = 40.dp, tint: Color = Astrava.Silver) {
-    Box(
-        Modifier.size(size).clip(Astrava.TileShape).background(Astrava.Secondary),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
-    }
+internal fun Modifier.hairlineAbove(): Modifier = drawBehind {
+    drawRect(Astrava.Hairline, size = Size(size.width, 1.dp.toPx()))
 }
 
 /** The official emblem, drawn as supplied with nothing around it. */
@@ -176,9 +152,11 @@ internal fun AstravaEmblem(size: Dp, modifier: Modifier = Modifier, description:
 
 /** Scales a control down slightly while it is held. */
 @Composable
-internal fun Modifier.pressScale(source: InteractionSource): Modifier {
+internal fun Modifier.pressScale(source: InteractionSource, amount: Float = 0.97f): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "press")
+    val scale by animateFloatAsState(
+        if (pressed) amount else 1f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "press"
+    )
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
@@ -192,8 +170,8 @@ internal fun Tappable(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = Astrava.ItemShape,
-    fill: Brush = Astrava.RaisedFill,
-    pressedFill: Brush = fill,
+    fill: Brush = SolidColor(Astrava.Elevated),
+    pressedFill: Brush = SolidColor(Astrava.Secondary),
     borderColor: Color = Astrava.Line,
     contentAlignment: Alignment = Alignment.CenterStart,
     content: @Composable () -> Unit
@@ -203,7 +181,7 @@ internal fun Tappable(
     val pressed by source.collectIsPressedAsState()
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
-    val edge = if (enabled && (pressed || hovered || focused)) Astrava.Silver.copy(alpha = 0.8f) else borderColor
+    val edge = if (enabled && (hovered || focused)) Astrava.Silver else borderColor
     Box(
         modifier.pressScale(source)
             .clip(shape)
@@ -240,10 +218,9 @@ internal fun PrimaryButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = Astrava.TouchTarget),
         enabled = active,
-        shape = Astrava.ButtonShape,
         fill = if (active) Astrava.SilverFill else SolidColor(Astrava.Secondary),
         pressedFill = Astrava.SilverPressed,
-        borderColor = if (active) Astrava.White else Astrava.Line,
+        borderColor = Color.Transparent,
         contentAlignment = Alignment.Center
     ) { ButtonContent(text, icon, busy, if (active) Astrava.Midnight else Astrava.TextSecondary) }
 }
@@ -262,26 +239,24 @@ internal fun SecondaryButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = Astrava.TouchTarget),
         enabled = enabled && !busy,
-        shape = Astrava.ButtonShape,
         fill = NoFill,
-        pressedFill = SolidColor(Astrava.Secondary),
         borderColor = Astrava.LineBright,
         contentAlignment = Alignment.Center
-    ) { ButtonContent(text, icon, busy, if (enabled) color else Astrava.TextSecondary.copy(alpha = 0.6f)) }
+    ) { ButtonContent(text, icon, busy, if (enabled) color else Astrava.TextSecondary.copy(alpha = 0.55f)) }
 }
 
 @Composable
 private fun ButtonContent(text: String, icon: ImageVector?, busy: Boolean, color: Color) {
     Row(
-        Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(16.dp), color = color, strokeWidth = 2.dp)
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
         } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(9.dp))
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(text, color = color, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2)
     }
@@ -300,9 +275,7 @@ internal fun IconAction(
         onClick = onClick,
         modifier = Modifier.size(Astrava.TouchTarget),
         enabled = enabled,
-        shape = Astrava.TileShape,
         fill = NoFill,
-        pressedFill = SolidColor(Astrava.Secondary),
         borderColor = Color.Transparent,
         contentAlignment = Alignment.Center
     ) {
@@ -315,14 +288,65 @@ internal fun IconAction(
     }
 }
 
+// ---------------------------------------------------------------- tabs
+
+internal data class Segment(val key: String, val label: String, val count: Int? = null)
+
+/** A row of views over one list. The current one is underlined. */
+@Composable
+internal fun SegmentedTabs(
+    segments: List<Segment>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tick = rememberTapFeedback()
+    Row(modifier.horizontalScroll(rememberScrollState())) {
+        segments.forEach { segment ->
+            val active = segment.key == selected
+            val color = if (active) Astrava.White else Astrava.TextSecondary
+            Row(
+                Modifier.heightIn(min = Astrava.TouchTarget)
+                    .selectable(selected = active, role = Role.Tab) {
+                        tick()
+                        onSelect(segment.key)
+                    }
+                    .drawBehind {
+                        if (active) {
+                            val stroke = 2.dp.toPx()
+                            val inset = 12.dp.toPx()
+                            drawRect(
+                                Astrava.Silver,
+                                Offset(inset, size.height - stroke),
+                                Size(size.width - inset * 2, stroke)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(segment.label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                if (segment.count != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        segment.count.toString(),
+                        color = if (active) Astrava.Silver else Astrava.TextSecondary.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- feedback
 
 /** Status as an icon and words, so state is not conveyed by color alone. */
 @Composable
 internal fun StatusChip(text: String, tone: Tone, modifier: Modifier = Modifier) {
-    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToneIcon(tone, 13.dp)
-        Spacer(Modifier.width(7.dp))
+    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToneIcon(tone, 14.dp)
+        Spacer(Modifier.width(6.dp))
         Text(
             text,
             color = if (tone == Tone.NEUTRAL) Astrava.TextSecondary else tone.color(),
@@ -358,14 +382,14 @@ internal fun NoticeBanner(notice: Notice, onDismiss: (() -> Unit)? = null) {
         Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget).clip(Astrava.ItemShape)
             .background(Astrava.Elevated)
             .drawBehind { drawRect(notice.tone.color(), size = Size(3.dp.toPx(), size.height)) }
-            .padding(start = 16.dp),
+            .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ToneIcon(notice.tone, 16.dp)
         Spacer(Modifier.width(10.dp))
         Text(
             notice.text,
-            modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             color = Astrava.White,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -377,7 +401,10 @@ internal fun NoticeBanner(notice: Notice, onDismiss: (() -> Unit)? = null) {
     }
 }
 
-/** Full-area message for loading, empty and error states. */
+/**
+ * Message for an empty, loading or failed area. Set flush left: it reads as part
+ * of the page rather than a poster in the middle of it.
+ */
 @Composable
 internal fun StateView(
     title: String,
@@ -388,23 +415,22 @@ internal fun StateView(
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     Column(
-        modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
     ) {
         if (tone == Tone.PROGRESS) {
-            CircularProgressIndicator(Modifier.size(32.dp), color = Astrava.Silver, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(28.dp), color = Astrava.Silver, strokeWidth = 2.dp)
         } else {
-            VoxelMedallion(icon, 96.dp, tone.color())
+            Icon(icon, contentDescription = null, tint = tone.color(), modifier = Modifier.size(36.dp))
         }
-        Spacer(Modifier.height(2.dp))
-        Text(title, color = Astrava.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(title, color = Astrava.White, style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() })
         Text(
             message,
-            modifier = Modifier.widthIn(max = 360.dp),
+            modifier = Modifier.widthIn(max = 380.dp),
             color = Astrava.TextSecondary,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center
+            style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(4.dp))
         content()
@@ -412,6 +438,26 @@ internal fun StateView(
 }
 
 // ---------------------------------------------------------------- data
+
+/** Title of a group of rows. */
+@Composable
+internal fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text,
+            modifier = Modifier.weight(1f).semantics { heading() },
+            color = Astrava.Silver,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        trailing()
+    }
+}
 
 /** One label and value pair; rows are separated by hairlines. */
 @Composable
@@ -424,12 +470,12 @@ internal fun DataRow(
 ) {
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
-            .hairlineBelow(divider).padding(vertical = 8.dp),
+            .hairlineBelow(divider).padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(10.dp))
+            Icon(icon, contentDescription = null, tint = Astrava.TextSecondary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(label, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(12.dp))
@@ -439,73 +485,46 @@ internal fun DataRow(
             color = valueColor,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.End,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-/** Large figure with a caption. */
-@Composable
-internal fun StatBlock(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value, color = Astrava.White, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-        Text(label, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-    }
-}
-
-/** Proportion bar, 0..1, cut into blocks. */
+/** Proportion bar, 0..1. */
 @Composable
 internal fun Meter(fraction: Float, modifier: Modifier = Modifier) {
     val shown = fraction.coerceIn(0f, 1f)
-    Canvas(
-        modifier.fillMaxWidth().height(7.dp)
-            .progressSemantics(shown)
-    ) {
-        val blocks = 28
-        val gap = 2.dp.toPx()
-        val width = (size.width - gap * (blocks - 1)) / blocks
-        val filled = if (shown <= 0f) 0 else (shown * blocks).roundToInt().coerceAtLeast(1)
-        for (index in 0 until blocks) {
-            drawRect(
-                if (index < filled) Astrava.Silver else Astrava.Secondary,
-                topLeft = Offset(index * (width + gap), 0f),
-                size = Size(width, size.height)
-            )
+    Box(
+        modifier.fillMaxWidth().height(6.dp).progressSemantics(shown).drawBehind {
+            val radius = CornerRadius(size.height / 2f)
+            drawRoundRect(Astrava.Secondary, cornerRadius = radius)
+            if (shown > 0f) {
+                drawRoundRect(
+                    Astrava.Silver,
+                    size = Size((size.width * shown).coerceAtLeast(size.height), size.height),
+                    cornerRadius = radius
+                )
+            }
         }
-    }
+    )
 }
 
 // ---------------------------------------------------------------- page chrome
 
-/** Title and one line of context, ruled off from the page with a silver lead. */
+/** Page title, one line of context and the page's actions. */
 @Composable
 internal fun PageHeader(
-    icon: ImageVector,
     title: String,
     subtitle: String,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
-        Modifier.fillMaxWidth()
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                drawRect(Astrava.Hairline, Offset(0f, size.height - stroke), Size(size.width, stroke))
-                drawRect(Astrava.Silver, Offset(0f, size.height - stroke * 2), Size(40.dp.toPx(), stroke * 2))
-            }
-            .padding(bottom = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(44.dp).clip(Astrava.TileShape).background(Astrava.RaisedFill)
-                .border(1.dp, Astrava.Silver.copy(alpha = 0.35f), Astrava.TileShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Astrava.White, modifier = Modifier.size(26.dp))
-        }
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
-            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 2,
+            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
@@ -531,7 +550,7 @@ internal fun AstravaDialog(
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
-    dismissLabel: String = "CANCEL",
+    dismissLabel: String = "Cancel",
     // Extra buttons beside the confirm one; closing then moves to the title bar.
     actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -583,57 +602,6 @@ internal fun AstravaDialog(
                     PrimaryButton(confirmLabel, onConfirm, enabled = confirmEnabled)
                 }
             }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- panes
-
-/** The secondary column beside a list: set off by a single rule, not another box. */
-@Composable
-internal fun SidePane(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.drawBehind { drawRect(Astrava.Hairline, size = Size(1.dp.toPx(), size.height)) }
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content
-    )
-}
-
-/**
- * One row of a list that reads as a single sheet. [first] and [last] shape the
- * sheet's ends; [marked] draws the silver bar of the current item.
- */
-internal fun Modifier.sheetRow(first: Boolean, last: Boolean, marked: Boolean = false): Modifier {
-    val shape = CutCornerShape(topEnd = if (first) 16.dp else 0.dp)
-    return clip(shape)
-        .background(if (marked) Astrava.Elevated else Astrava.Surface)
-        .drawBehind {
-            if (first) drawRect(Astrava.Silver, size = Size(28.dp.toPx(), 2.dp.toPx()))
-            if (marked) drawRect(Astrava.Silver, size = Size(3.dp.toPx(), size.height))
-        }
-        .hairlineBelow(!last)
-}
-
-/** A selectable filter or sort choice. */
-@Composable
-internal fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null) {
-    Tappable(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 40.dp).semantics { this.selected = selected },
-        shape = Astrava.ButtonShape,
-        fill = if (selected) Astrava.SilverFill else Astrava.RaisedFill,
-        borderColor = if (selected) Astrava.White else Astrava.Line,
-        contentAlignment = Alignment.Center
-    ) {
-        val color = if (selected) Astrava.Midnight else Astrava.Silver
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(7.dp))
-            }
-            Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -38,10 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -129,8 +127,16 @@ private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
     close()
 }
 
-/** The visible faces of one cube whose top diamond is centred on [at]. */
-private fun faces(at: Offset, w: Float, block: Block, top: Boolean, left: Boolean, right: Boolean): List<Face> {
+/** The visible faces of one cube whose top diamond is centred on [at]; [lift] lightens the top. */
+private fun faces(
+    at: Offset,
+    w: Float,
+    block: Block,
+    top: Boolean,
+    left: Boolean,
+    right: Boolean,
+    lift: Float = 0f
+): List<Face> {
     val h = w / 2f
     val west = Offset(at.x - w, at.y)
     val north = Offset(at.x, at.y - h)
@@ -144,7 +150,7 @@ private fun faces(at: Offset, w: Float, block: Block, top: Boolean, left: Boolea
                 lineTo(north.x, north.y)
                 lineTo(east.x, east.y)
             }
-            add(Face(quad(west, north, east, south), block.top, rim))
+            add(Face(quad(west, north, east, south), lerp(block.top, Color.White, lift), rim))
         }
         if (left) add(Face(quad(west, south, south + down, west + down), block.left))
         if (right) add(Face(quad(south, east, east + down, south + down), block.right))
@@ -160,7 +166,8 @@ private fun project(cells: Map<Cell, Block>, origin: Offset, w: Float): List<Fac
             cells.getValue(c),
             top = Cell(c.x, c.y, c.z + 1) !in cells,
             left = Cell(c.x, c.y + 1, c.z) !in cells,
-            right = Cell(c.x + 1, c.y, c.z) !in cells
+            right = Cell(c.x + 1, c.y, c.z) !in cells,
+            lift = noise(c.x + 17, c.y + 23) * 0.07f
         )
     }
 
@@ -185,8 +192,8 @@ private fun loopingPhase(period: Int): State<Float> {
 }
 
 /**
- * Night sky and island. [reservedStart] is the width the text needs; the island
- * takes what is left. Tap it to turn it, drag sideways to look around it.
+ * Night sky, island and emblem. [reservedStart] is the width the text needs; the
+ * island takes what is left. Tap it to turn it, drag sideways to look around it.
  */
 @Composable
 internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
@@ -201,30 +208,27 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val free = maxWidth - reservedStart
         val visible = free >= 130.dp
-        // The top band belongs to the status chips, so the scene is sized and centred below it.
-        val headroom = 32.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val block = minOf((maxHeight - headroom) / 16.4f, free / 11.5f, 36.dp).coerceAtLeast(1.dp)
+        val block = minOf(maxHeight / 17f, free / 11f, 34.dp).coerceAtLeast(1.dp)
         val centreX = if (visible) maxWidth - free / 2f else maxWidth * 0.75f
-        val centreY = headroom + (maxHeight - headroom) / 2f + block * 0.55f
+        val centreY = maxHeight / 2f + block * 0.9f
 
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1426), Color(0xFF111C32), Color(0xFF17243C))))
-            val halo = Offset(centreX.toPx(), centreY.toPx() - size.height * 0.16f)
-            val reach = size.height * 0.85f
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1426), Color(0xFF111C32), Color(0xFF162239))))
+            // One key light behind the emblem.
+            val halo = Offset(centreX.toPx(), centreY.toPx() - block.toPx() * 5.6f)
+            val reach = size.height * 0.8f
             drawCircle(
                 Brush.radialGradient(
-                    listOf(Color(0x406E8CB4), Color.Transparent), center = halo, radius = reach
+                    listOf(Color(0x4D7F9BC2), Color.Transparent), center = halo, radius = reach
                 ),
                 radius = reach, center = halo
             )
-            val shift = drag.value * 0.15f
-            repeat(56) { index ->
-                val x = noise(index, 3) * size.width + shift
-                val y = noise(index, 11) * size.height * 0.85f
-                val dot = (if (noise(index, 5) > 0.85f) 2.4f else 1.3f).dp.toPx()
-                val twinkle = 0.65f + 0.35f * sin(phase.value * (1 + index % 3) + index)
+            repeat(30) { index ->
+                val x = noise(index, 3) * size.width
+                val y = noise(index, 11) * size.height * 0.7f
+                val dot = (if (noise(index, 5) > 0.85f) 2f else 1.2f).dp.toPx()
                 drawRect(
-                    Color(0xFFDCE8F5).copy(alpha = (0.2f + noise(index, 7) * 0.5f) * twinkle),
+                    Color(0xFFDCE8F5).copy(alpha = 0.12f + noise(index, 7) * 0.3f),
                     Offset(x, y), Size(dot, dot)
                 )
             }
@@ -232,31 +236,11 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
 
         if (!visible) return@BoxWithConstraints
 
-        // Small islets drifting behind the main one.
-        Canvas(
-            Modifier.fillMaxSize().graphicsLayer {
-                translationX = drag.value * 0.3f
-                translationY = sin(phase.value + 2.4f) * block.toPx() * 0.3f
-            }.drawWithCache {
-                val w = block.toPx()
-                val tiny = mapOf(
-                    Cell(0, 0, 0) to Block.TURF, Cell(1, 0, 0) to Block.TURF,
-                    Cell(0, 1, 0) to Block.TURF, Cell(0, 0, -1) to Block.STONE
-                )
-                val first = project(tiny, Offset(centreX.toPx() - w * 7.2f, centreY.toPx() - w * 5.6f), w * 0.42f)
-                val second = project(tiny, Offset(centreX.toPx() + w * 6.4f, centreY.toPx() - w * 4.2f), w * 0.3f)
-                onDrawBehind {
-                    drawFaces(first)
-                    drawFaces(second)
-                }
-            }
-        ) {}
-
         // The island is recorded once; floating and dragging only move the layer.
         Canvas(
             Modifier.fillMaxSize().graphicsLayer {
                 translationX = drag.value * 0.55f
-                translationY = sin(phase.value) * block.toPx() * 0.18f
+                translationY = sin(phase.value) * block.toPx() * 0.16f
                 val squash = sin(spin.value * PI.toFloat())
                 scaleX = 1f - 0.12f * squash
                 alpha = 1f - 0.35f * squash
@@ -267,29 +251,23 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
                 val beacon = faces(
                     Offset(origin.x, origin.y - w / 2f), w, Block.GLOW, top = true, left = true, right = true
                 )
-                val beam = Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0x55DCEAFA)),
-                    startY = origin.y - w * 6.5f,
-                    endY = origin.y - w
-                )
                 onDrawBehind {
                     drawFaces(body)
                     drawFaces(beacon)
-                    drawRect(beam, Offset(origin.x - w * 0.75f, origin.y - w * 6.5f), Size(w * 1.5f, w * 5.5f))
                 }
             }
         ) {}
 
-        val mark = block * 5.4f
+        val mark = block * 6.4f
         AstravaEmblem(
             mark,
-            modifier = Modifier.offset(x = centreX - mark / 2f, y = centreY - block * 5.9f - mark / 2f)
+            modifier = Modifier.offset(x = centreX - mark / 2f, y = centreY - block * 5.8f - mark / 2f)
                 .graphicsLayer {
                     translationX = drag.value
-                    translationY = sin(phase.value + 1.3f) * block.toPx() * 0.4f
+                    translationY = sin(phase.value + 1.3f) * block.toPx() * 0.3f
                     val squash = sin(spin.value * PI.toFloat())
-                    scaleX = 1f + 0.1f * squash
-                    scaleY = 1f + 0.1f * squash
+                    scaleX = 1f + 0.08f * squash
+                    scaleY = 1f + 0.08f * squash
                 },
             description = null
         )
@@ -320,35 +298,6 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
                     }
                 }
                 .semantics { contentDescription = "Turn the island" }
-        )
-    }
-}
-
-/** A line icon hovering over a small voxel plinth: the picture for a feature page. */
-@Composable
-internal fun VoxelMedallion(icon: ImageVector, size: Dp = 112.dp, tint: Color = Astrava.Silver) {
-    val phase = loopingPhase(5200)
-    Box(Modifier.size(size), contentAlignment = Alignment.TopCenter) {
-        Canvas(
-            Modifier.fillMaxSize().drawWithCache {
-                val w = this.size.width / 6.4f
-                val plinth = HashMap<Cell, Block>()
-                for (x in -1..1) for (y in -1..1) plinth[Cell(x, y, 0)] = Block.TURF
-                plinth[Cell(0, 0, -1)] = Block.STONE
-                plinth[Cell(1, 0, -1)] = Block.SOIL
-                plinth[Cell(0, 1, -1)] = Block.SOIL
-                plinth[Cell(1, 1, -1)] = Block.STONE
-                plinth[Cell(0, 0, 0)] = Block.PALE
-                val body = project(plinth, Offset(this.size.width / 2f, this.size.height * 0.64f), w)
-                onDrawBehind { drawFaces(body) }
-            }
-        ) {}
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.offset(y = size * 0.06f).size(size * 0.46f)
-                .graphicsLayer { translationY = sin(phase.value) * 3.dp.toPx() }
         )
     }
 }

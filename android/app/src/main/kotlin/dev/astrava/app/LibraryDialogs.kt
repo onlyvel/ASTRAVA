@@ -30,7 +30,7 @@ internal fun RemoveDialog(
     AstravaDialog(
         title = "Remove from ASTRA?",
         icon = AstravaIcons.Trash,
-        confirmLabel = "REMOVE",
+        confirmLabel = "Remove",
         destructive = true,
         onConfirm = onConfirm,
         onDismiss = onDismiss

@@ -1,17 +1,12 @@
 package dev.astrava.app
 
 import android.os.Build
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,141 +18,141 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.astrava.platform.MinecraftIntegration
+
+/** A pack or world in ASTRA's library, as listed on Home. */
+internal data class RecentItem(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val icon: ImageVector,
+    val isWorld: Boolean
+)
 
 internal data class DashboardState(
     val coreStatus: String,
     val coreTone: Tone,
     val minecraft: MinecraftIntegration.Status,
     val launchNotice: Notice,
+    val libraryNotice: Notice?,
     val projectCount: Int?,
     val activeProjectName: String?,
     val resourceCount: Int?,
-    val worldCount: Int?
+    val worldCount: Int?,
+    val recent: List<RecentItem>
 )
 
 /**
- * One stage and one status strip. The stage takes whatever height the strip
- * leaves, and grows past it (scrolling the page) when its content needs more,
- * so nothing is ever clipped. Narrow screens and large text fold the strip.
+ * The command centre: the stage with the launch control, and beside it a console
+ * of everything that bears on playing. Narrow screens and large text put the
+ * console under the stage and scroll the two together.
  */
 @Composable
-internal fun HomeDashboard(state: DashboardState, onLaunch: () -> Unit, onNavigate: (AstravaSection) -> Unit) {
+internal fun HomeDashboard(
+    state: DashboardState,
+    onLaunch: () -> Unit,
+    onNavigate: (AstravaSection) -> Unit,
+    onOpenItem: (RecentItem) -> Unit,
+    onImport: () -> Unit,
+    onDismissNotice: () -> Unit
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val scale = LocalDensity.current.fontScale
-        val folded = maxWidth / scale < 440.dp
-        val stripHeight = 66.dp * scale.coerceAtLeast(1f)
-        val stageHeight = if (folded) {
-            (maxHeight * 0.72f).coerceAtLeast(236.dp)
-        } else {
-            (maxHeight - stripHeight - Astrava.Gap).coerceAtLeast(236.dp)
-        }
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val sideBySide = maxWidth / scale >= 620.dp
+        val consoleWidth = if (maxWidth >= 840.dp) 320.dp else 264.dp
         val width = maxWidth
-        Column(
-            Modifier.fillMaxSize().pageScroll(),
-            verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
-        ) {
-            Stage(state, onLaunch, stageHeight, width / scale)
-            StatusStrip(state, onNavigate, folded)
+        val height = maxHeight
+        if (sideBySide) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
+                Column(Modifier.weight(1f).fillMaxHeight().pageScroll()) {
+                    Stage(state, onLaunch, height, width - consoleWidth - Astrava.Gap)
+                }
+                Console(
+                    state, onNavigate, onOpenItem, onImport, onDismissNotice,
+                    Modifier.width(consoleWidth).fillMaxHeight(), fill = true, recentCount = if (height >= 460.dp) 3 else 2
+                )
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().pageScroll(),
+                verticalArrangement = Arrangement.spacedBy(Astrava.Gap)
+            ) {
+                Stage(state, onLaunch, (height * 0.9f).coerceAtLeast(260.dp), width)
+                Console(
+                    state, onNavigate, onOpenItem, onImport, onDismissNotice,
+                    Modifier.fillMaxWidth(), fill = false, recentCount = 3
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, textWidth: Dp) {
-    val roomy = height >= 320.dp && textWidth >= 620.dp
+private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, width: Dp) {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val roomy = height >= 340.dp && width / scale >= 560.dp
 
     Box(
         Modifier.fillMaxWidth().heightIn(min = height)
             .clip(Astrava.PanelShape)
-            .border(1.dp, Astrava.Edge, Astrava.PanelShape)
+            .border(1.dp, Astrava.Line, Astrava.PanelShape)
     ) {
         HeroScene(
-            reservedStart = (if (roomy) 370.dp else 318.dp) * scale,
+            reservedStart = (if (roomy) 352.dp else 326.dp) * scale,
             modifier = Modifier.matchParentSize()
         )
-
         Column(
             Modifier.fillMaxWidth().heightIn(min = height)
-                .padding(horizontal = if (roomy) 32.dp else 18.dp, vertical = if (roomy) 24.dp else 14.dp),
+                .padding(horizontal = if (roomy) 32.dp else 20.dp, vertical = if (roomy) 28.dp else 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Slash()
-                    Spacer(Modifier.width(8.dp))
-                    Text("MINECRAFT BEDROCK", color = Astrava.Silver, style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.width(12.dp))
-                StatusChip(state.coreStatus, state.coreTone, Modifier.widthIn(max = 280.dp))
+            Column(Modifier.entrance(0).semantics(mergeDescendants = true) { heading() }) {
+                Text(
+                    "ASTRA",
+                    color = Astrava.White,
+                    style = if (roomy) MaterialTheme.typography.displayLarge
+                    else MaterialTheme.typography.displaySmall,
+                    maxLines = 1
+                )
+                Text(
+                    "LAUNCHER",
+                    color = Astrava.Silver,
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = if (roomy) 11.sp else 7.sp),
+                    maxLines = 1
+                )
             }
-
-            Column(Modifier.padding(top = 8.dp)) {
-                Column(Modifier.entrance(0).semantics(mergeDescendants = true) { heading() }) {
-                    Text(
-                        "ASTRA",
-                        color = Astrava.White,
-                        style = if (roomy) MaterialTheme.typography.displayLarge
-                        else MaterialTheme.typography.displaySmall,
-                        maxLines = 1
-                    )
-                    Text(
-                        "LAUNCHER",
-                        color = Astrava.Silver,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            letterSpacing = MaterialTheme.typography.labelLarge.letterSpacing * 6
-                        ),
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.height(if (roomy) 14.dp else 6.dp))
-                Column(Modifier.entrance(1)) {
-                    StatusChip(
-                        listOfNotNull(
-                            state.minecraft.state.label(),
-                            state.minecraft.versionName,
-                            state.minecraft.architecture
-                        ).joinToString("  ·  "),
-                        state.minecraft.state.tone()
-                    )
-                    LaunchMessage(state)
-                }
-                Spacer(Modifier.height(if (roomy) 14.dp else 8.dp))
-                Box(Modifier.entrance(2)) {
-                    LaunchButton(
-                        busy = state.launchNotice.tone == Tone.PROGRESS,
-                        minecraft = state.minecraft,
-                        onClick = onLaunch
-                    )
-                }
+            Column(Modifier.entrance(1).padding(top = 16.dp)) {
+                StatusChip(minecraftLine(state.minecraft), state.minecraft.state.tone())
+                LaunchMessage(state)
+                Spacer(Modifier.height(10.dp))
+                Launch(state, onLaunch)
             }
         }
     }
+}
+
+private fun minecraftLine(minecraft: MinecraftIntegration.Status): String = when (minecraft.state) {
+    MinecraftIntegration.State.INSTALLED ->
+        listOfNotNull("Minecraft", minecraft.versionName, "installed").joinToString(" ")
+    MinecraftIntegration.State.NOT_INSTALLED -> "Minecraft is not installed"
+    MinecraftIntegration.State.UNSUPPORTED -> "This Minecraft is not supported"
+    MinecraftIntegration.State.ERROR -> "Minecraft could not be checked"
 }
 
 /** Says something only when there is something to say: a problem or a result. */
@@ -173,7 +168,7 @@ private fun LaunchMessage(state: DashboardState) {
     }
     Text(
         message,
-        modifier = Modifier.widthIn(max = 360.dp).padding(top = 2.dp),
+        modifier = Modifier.widthIn(max = 320.dp).padding(top = 2.dp),
         color = if (notice.tone == Tone.ERROR) Astrava.Danger else Astrava.White,
         style = MaterialTheme.typography.bodySmall,
         maxLines = 3,
@@ -181,9 +176,9 @@ private fun LaunchMessage(state: DashboardState) {
     )
 }
 
-/** The one primary action of the app: larger than any other control. */
 @Composable
-private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, onClick: () -> Unit) {
+private fun Launch(state: DashboardState, onClick: () -> Unit) {
+    val minecraft = state.minecraft
     val installed = minecraft.state == MinecraftIntegration.State.INSTALLED
     val (title, caption) = when {
         installed -> "LAUNCH MINECRAFT" to null
@@ -191,171 +186,129 @@ private fun LaunchButton(busy: Boolean, minecraft: MinecraftIntegration.Status, 
         minecraft.disabled -> "ENABLE MINECRAFT" to "Opens Android app info"
         else -> "CHECK AGAIN" to "Re-reads the installed game"
     }
-    val sweep = sweepPosition(enabled = installed && !busy)
-    Box(Modifier.border(1.dp, Astrava.Silver.copy(alpha = 0.4f), Astrava.ButtonShape).padding(4.dp)) {
-        Tappable(
-            onClick = onClick,
-            modifier = Modifier.heightIn(min = 56.dp).widthIn(min = 272.dp),
-            enabled = !busy,
-            shape = Astrava.ButtonShape,
-            fill = Astrava.SilverFill,
-            pressedFill = Astrava.SilverPressed,
-            borderColor = Astrava.White,
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                Modifier.widthIn(min = 272.dp).width(IntrinsicSize.Max)
-                    .heightIn(min = 56.dp).height(IntrinsicSize.Min)
-                    .drawWithContent {
-                        drawContent()
-                        val x = sweep.value * size.width
-                        val band = 46.dp.toPx()
-                        drawRect(
-                            Brush.linearGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
-                                start = Offset(x - band, 0f),
-                                end = Offset(x + band, size.height)
-                            )
-                        )
-                    },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.padding(start = 22.dp, end = 18.dp, top = 8.dp, bottom = 8.dp)) {
-                    Text(title, color = Astrava.Midnight, style = MaterialTheme.typography.headlineSmall)
-                    if (caption != null) {
-                        Text(caption, color = Astrava.Elevated, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.fillMaxHeight().width(56.dp).background(Astrava.Midnight),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.size(22.dp), color = Astrava.White, strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            when {
-                                installed -> AstravaIcons.Play
-                                minecraft.state == MinecraftIntegration.State.NOT_INSTALLED -> AstravaIcons.External
-                                minecraft.disabled -> AstravaIcons.External
-                                else -> AstravaIcons.Refresh
-                            },
-                            contentDescription = null, tint = Astrava.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+    LaunchControl(
+        title = title,
+        caption = caption,
+        icon = when {
+            installed -> AstravaIcons.Play
+            minecraft.state == MinecraftIntegration.State.NOT_INSTALLED || minecraft.disabled -> AstravaIcons.External
+            else -> AstravaIcons.Refresh
+        },
+        busy = state.launchNotice.tone == Tone.PROGRESS,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun Console(
+    state: DashboardState,
+    onNavigate: (AstravaSection) -> Unit,
+    onOpenItem: (RecentItem) -> Unit,
+    onImport: () -> Unit,
+    onDismissNotice: () -> Unit,
+    modifier: Modifier,
+    fill: Boolean,
+    recentCount: Int
+) {
+    Column(modifier.entrance(2).paneSurface()) {
+        Column(if (fill) Modifier.weight(1f).fillMaxWidth().pageScroll() else Modifier.fillMaxWidth()) {
+            state.libraryNotice?.let { notice ->
+                Column(Modifier.padding(8.dp)) { NoticeBanner(notice, onDismissNotice) }
+            }
+            val installed = state.minecraft.state == MinecraftIntegration.State.INSTALLED
+            ConsoleRow(
+                title = "Minecraft",
+                detail = if (installed) {
+                    listOfNotNull(
+                        state.minecraft.versionName,
+                        state.minecraft.architecture,
+                        "takes packs".takeIf { state.minecraft.acceptsPacks }
+                    ).joinToString(", ").ifEmpty { "Installed" }
+                } else {
+                    state.minecraft.state.label()
+                },
+                onClick = { onNavigate(AstravaSection.GAME_HOST) }
+            ) { ToneIcon(state.minecraft.state.tone(), 20.dp) }
+            ConsoleRow(
+                title = "System Core",
+                detail = state.coreStatus,
+                onClick = { onNavigate(AstravaSection.ABOUT) }
+            ) { ToneIcon(state.coreTone, 20.dp) }
+
+            SectionTitle("Recently added", Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+                val counts = listOfNotNull(
+                    state.resourceCount?.let { plural(it, "pack") },
+                    state.worldCount?.let { plural(it, "world") }
+                ).joinToString(", ")
+                Text(counts, color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1)
+            }
+            if (state.recent.isEmpty()) {
+                Text(
+                    if (state.resourceCount == null) "The library is unavailable."
+                    else "Nothing imported yet. Packs, add-ons and worlds show up here.",
+                    modifier = Modifier.fillMaxWidth().hairlineBelow()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                    color = Astrava.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                state.recent.take(recentCount).forEach { item ->
+                    ConsoleRow(item.name, item.kind, { onOpenItem(item) }) { RowIcon(item.icon) }
                 }
             }
+
+            ConsoleRow(
+                title = state.activeProjectName ?: "No session open",
+                detail = state.projectCount?.let { plural(it, "project") } ?: "Projects unavailable",
+                onClick = { onNavigate(AstravaSection.LAUNCHER) }
+            ) { RowIcon(AstravaIcons.Projects) }
+            ConsoleRow(
+                title = Build.MODEL.ifBlank { "This device" },
+                detail = "Android ${Build.VERSION.RELEASE}",
+                onClick = { onNavigate(AstravaSection.PERFORMANCE) }
+            ) { RowIcon(AstravaIcons.Phone) }
+        }
+        Column(Modifier.fillMaxWidth().hairlineAbove().padding(10.dp)) {
+            SecondaryButton(
+                "Import content", onImport, Modifier.fillMaxWidth(), icon = AstravaIcons.Import,
+                busy = state.libraryNotice?.tone == Tone.PROGRESS
+            )
         }
     }
 }
 
-/** Position of the highlight as a fraction of the button; off the button most of the time. */
 @Composable
-private fun sweepPosition(enabled: Boolean): State<Float> {
-    if (!enabled || !motionEnabled()) return remember { mutableStateOf(-1f) }
-    return rememberInfiniteTransition(label = "sweep").animateFloat(
-        initialValue = -0.4f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(
-            keyframes {
-                durationMillis = 4200
-                -0.4f at 0
-                -0.4f at 3100
-                1.4f at 4200
-            }
-        ),
-        label = "sweepPosition"
-    )
+private fun RowIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(20.dp))
 }
 
-private data class StripCell(
-    val label: String,
-    val value: String,
-    val detail: String,
-    val destination: AstravaSection,
-    val icon: ImageVector
-)
-
-/** What the player has here, in one ruled strip; each cell opens its page. */
+/** One fact with somewhere to go. */
 @Composable
-private fun StatusStrip(state: DashboardState, onNavigate: (AstravaSection) -> Unit, folded: Boolean) {
-    val cells = listOf(
-        StripCell(
-            "Project",
-            state.activeProjectName ?: "No session open",
-            state.projectCount?.let { plural(it, "project") } ?: "Unavailable",
-            AstravaSection.LAUNCHER,
-            AstravaIcons.Projects
-        ),
-        StripCell(
-            "Resources",
-            state.resourceCount?.let { plural(it, "pack") } ?: "Unavailable",
-            state.worldCount?.let { plural(it, "world") } ?: "Unavailable",
-            AstravaSection.RESOURCES,
-            AstravaIcons.Resources
-        ),
-        StripCell(
-            "Device",
-            Build.MODEL.ifBlank { "Android device" },
-            "Android ${Build.VERSION.RELEASE}",
-            AstravaSection.PERFORMANCE,
-            AstravaIcons.Phone
-        ),
-        StripCell("Game host", "In-app play", "Not available", AstravaSection.GAME_HOST, AstravaIcons.Cube)
-    )
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    BoxWithConstraints(Modifier.entrance(3).fillMaxWidth()) {
-    // Narrow cells keep the words and give up the two decorative icons.
-    val tight = maxWidth / (if (folded) 2 else cells.size) / fontScale < 160.dp
-    Column(Modifier.fillMaxWidth().astravaPanel()) {
-        cells.chunked(if (folded) 2 else cells.size).forEachIndexed { rowIndex, row ->
-            if (rowIndex > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Astrava.Hairline))
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                row.forEachIndexed { index, cell ->
-                    if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Astrava.Hairline))
-                    StripButton(cell, tight, Modifier.weight(1f).fillMaxHeight()) { onNavigate(cell.destination) }
-                }
+private fun ConsoleRow(title: String, detail: String, onClick: () -> Unit, leading: @Composable () -> Unit) {
+    val tick = rememberTapFeedback()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget).hairlineBelow()
+            .clickable(role = Role.Button) {
+                tick()
+                onClick()
             }
-        }
-    }
-    }
-}
-
-@Composable
-private fun StripButton(cell: StripCell, tight: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Tappable(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 68.dp),
-        shape = Astrava.ChipShape,
-        fill = SolidColor(Color.Transparent),
-        pressedFill = SolidColor(Astrava.Secondary),
-        borderColor = Color.Transparent
+            .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = if (tight) 9.dp else 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!tight) {
-                    Icon(cell.icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(cell.label.uppercase(), modifier = Modifier.weight(1f), color = Astrava.Silver,
-                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!tight) {
-                    Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
-                        modifier = Modifier.size(12.dp))
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(cell.value, color = Astrava.White, style = MaterialTheme.typography.titleSmall,
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { leading() }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Astrava.White, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(cell.detail, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
+            Text(detail, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.width(8.dp))
+        Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
+            modifier = Modifier.size(12.dp))
     }
 }
-
-private fun plural(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
 
 internal fun MinecraftIntegration.State.label(): String = when (this) {
     MinecraftIntegration.State.INSTALLED -> "Installed"

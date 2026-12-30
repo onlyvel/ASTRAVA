@@ -35,7 +35,7 @@ internal fun RuntimeTestDialog(onDismiss: () -> Unit) {
     AstravaDialog(
         title = if (running) "Runtime test running" else "Runtime test",
         icon = AstravaIcons.Cube,
-        confirmLabel = "COPY REPORT",
+        confirmLabel = "Copy report",
         onConfirm = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("ASTRA runtime test", report))

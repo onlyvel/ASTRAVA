@@ -1,3 +1,5 @@
+pub mod publishing;
+
 //! ASTRAVA project metadata and active-session lifecycle.
 //! Project records never point into Minecraft-owned storage.
 

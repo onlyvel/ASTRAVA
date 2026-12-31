@@ -5,11 +5,16 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import dev.astrava.content.ArchiveInspector
 import dev.astrava.content.ContentException
+import dev.astrava.content.HistoryEntry
+import dev.astrava.content.HistoryKind
+import dev.astrava.content.HistoryOutcome
+import dev.astrava.content.HistoryStore
 import dev.astrava.content.ImportReport
 import dev.astrava.content.PackFile
 import dev.astrava.content.WorldFile
 import dev.astrava.diagnostics.AstraLog
 import dev.astrava.runtime.AstravaRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -21,11 +26,13 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 
 /**
  * The files behind ASTRA's library. System Core owns the records; this class owns
  * the archives in ASTRA's private storage and keeps the two in step. Content only
- * arrives through a document the user picked, and nothing of Minecraft's is read.
+ * arrives through a document the user picked or a download they started, and
+ * nothing of Minecraft's is read.
  */
 class ContentLibrary(
     context: Context,
@@ -35,52 +42,113 @@ class ContentLibrary(
     private val lock = Mutex()
     private val staging get() = File(appContext.filesDir, STAGING_DIRECTORY)
 
+    /** Imports and downloads, newest first. */
+    val history = HistoryStore(File(appContext.filesDir, HISTORY_FILE))
+
     data class Usage(val packs: Long, val worlds: Long, val temporary: Long, val free: Long)
 
+    /** Brings in a document the user picked. */
     suspend fun import(uri: Uri): ImportReport = lock.withLock {
         withContext(Dispatchers.IO) {
             require(uri.scheme == "content") { "Select a document using Android's file picker." }
             val (name, size) = describe(uri)
-            val extension = name.substringAfterLast('.', "").lowercase()
-            if (extension !in EXTENSIONS) {
-                throw ContentException("Choose a .mcpack, .mcaddon, .mcworld, .mctemplate or .zip file.")
-            }
-            staging.deleteRecursively()
-            check(staging.mkdirs()) { "Unable to create ASTRA working storage." }
+            var copied = 0L
             try {
-                // The copy, plus room to re-pack what is inside it.
-                requireSpace((size ?: 0L) * 3)
-                val source = File(staging, "source.zip")
-                copyBounded(uri, source)
-                val budget = (appContext.filesDir.usableSpace - SPACE_MARGIN)
-                    .coerceIn(0L, MAX_UNPACKED_BYTES)
-                val inspection = ArchiveInspector(staging, budget).inspect(source)
-                ensureActive()
-                var report = ImportReport()
-                // Records and files are committed together even if the screen goes away.
-                withContext(NonCancellable) {
-                    inspection.world?.let { report = addWorld(it, name, report) }
-                    for (pack in inspection.packs) report = addPack(pack, name, uri, report)
+                val report = staged(name, size, uri.toString()) { target ->
+                    copyBounded(uri, target)
+                    copied = target.length()
                 }
-                AstraLog.info("Import of $name: ${report.message()}")
+                record(name, report, copied)
                 report
-            } catch (error: Exception) {
-                AstraLog.error("Import of $name failed", error)
+            } catch (error: CancellationException) {
                 throw error
-            } finally {
-                staging.deleteRecursively()
+            } catch (error: Exception) {
+                history.add(
+                    HistoryEntry(
+                        HistoryKind.IMPORT, HistoryOutcome.FAILED, name,
+                        error.message ?: "Import failed.", "device", copied
+                    )
+                )
+                throw error
             }
         }
     }
 
-    private suspend fun addPack(pack: PackFile, fileName: String, uri: Uri, report: ImportReport): ImportReport {
+    /**
+     * Brings in a verified download. The file is moved, not copied, and the
+     * caller records it in the download history.
+     */
+    suspend fun importDownload(file: File, name: String): ImportReport = lock.withLock {
+        withContext(Dispatchers.IO) {
+            staged(name, file.length(), null) { target ->
+                if (!file.renameTo(target)) file.copyTo(target, overwrite = true)
+            }
+        }
+    }
+
+    /**
+     * Places one archive in the staging folder, works out what it holds and adds
+     * it. The file's content decides what it is, not its name.
+     */
+    private suspend fun staged(
+        name: String,
+        size: Long?,
+        sourceUri: String?,
+        place: (File) -> Unit
+    ): ImportReport {
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Unable to create ASTRA working storage." }
+        try {
+            // The copy, plus room to re-pack what is inside it.
+            requireSpace((size ?: 0L) * 3)
+            val source = File(staging, "source.zip")
+            place(source)
+            val budget = (appContext.filesDir.usableSpace - SPACE_MARGIN)
+                .coerceIn(0L, MAX_UNPACKED_BYTES)
+            val inspection = ArchiveInspector(staging, budget).inspect(source)
+            coroutineContext.ensureActive()
+            var report = ImportReport()
+            // Records and files are committed together even if the screen goes away.
+            withContext(NonCancellable) {
+                inspection.world?.let { report = addWorld(it, name, report) }
+                for (pack in inspection.packs) report = addPack(pack, name, sourceUri, report)
+            }
+            AstraLog.info("Import of $name: ${report.message()}")
+            return report
+        } catch (error: Exception) {
+            AstraLog.error("Import of $name failed", error)
+            throw error
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private fun record(name: String, report: ImportReport, size: Long) {
+        val outcome = when {
+            report.isFailure -> HistoryOutcome.FAILED
+            report.changedLibrary -> HistoryOutcome.COMPLETED
+            else -> HistoryOutcome.SKIPPED
+        }
+        history.add(HistoryEntry(HistoryKind.IMPORT, outcome, name, report.message(), "device", size))
+    }
+
+    /** Changes the name ASTRA shows; the pack file is untouched. */
+    suspend fun renamePack(id: String, name: String) = lock.withLock {
+        withContext(Dispatchers.IO) {
+            require(isId(id)) { "Unknown item." }
+            val response = runtime.dispatch("resource.rename", JSONObject().put("id", id).put("name", name))
+            check(response.optString("status") == "ok") { errorMessage(response) }
+        }
+    }
+
+    private suspend fun addPack(pack: PackFile, fileName: String, sourceUri: String?, report: ImportReport): ImportReport {
         val label = pack.langName ?: manifestName(pack.manifest) ?: fileName
         val size = pack.archive.length()
         val response = runtime.dispatch(
             "resource.import",
             JSONObject()
                 .put("manifest_json", pack.manifest)
-                .put("source_uri", uri.toString())
+                .put("source_uri", sourceUri ?: JSONObject.NULL)
                 .put("display_name", pack.langName ?: JSONObject.NULL)
                 .put("display_description", pack.langDescription ?: JSONObject.NULL)
                 .put("size_bytes", size)
@@ -253,10 +321,10 @@ class ContentLibrary(
         private const val STAGING_DIRECTORY = "staging"
         private const val PACK_DIRECTORY = "resources/imports"
         private const val WORLD_DIRECTORY = "worlds"
+        private const val HISTORY_FILE = "history/history.json"
         private const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
         private const val MAX_UNPACKED_BYTES = 2L * 1024 * 1024 * 1024
         private const val SPACE_MARGIN = 64L * 1024 * 1024
-        private val EXTENSIONS = setOf("mcpack", "mcaddon", "mcworld", "mctemplate", "zip")
 
         private fun isId(id: String) = runCatching { UUID.fromString(id) }.isSuccess
 

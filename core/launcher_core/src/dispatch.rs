@@ -193,6 +193,14 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
                 let outcome = astrava_resource_manager::ResourceManager::new(store).import(manifest, details, now).map_err(resource_error)?;
                 Ok(json!({ "resource": outcome.resource, "replaced": outcome.replaced }))
             }
+            "resource.rename" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
+                let name = payload.get("name").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "New pack name is required.".into()))?;
+                let item = astrava_resource_manager::ResourceManager::new(store).rename(id, name).map_err(resource_error)?;
+                Ok(json!({ "resource": item }))
+            }
             "resource.enable" | "resource.disable" => {
                 let id = payload.get("id").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Resource ID is required.".into()))?;
@@ -347,6 +355,7 @@ fn resource_error(error: astrava_resource_manager::ResourceError) -> (String, St
         ResourceError::LimitReached => ("RESOURCE_LIMIT_REACHED".into(), "Resource catalog limit reached.".into()),
         ResourceError::DuplicateResource => ("DUPLICATE_RESOURCE".into(), "This version of the pack, or a newer one, is already in the library.".into()),
         ResourceError::InvalidId => ("INVALID_RESOURCE_ID".into(), "Resource ID is invalid.".into()),
+        ResourceError::InvalidName => ("INVALID_RESOURCE_NAME".into(), "Pack name must contain 1–120 characters.".into()),
         ResourceError::Storage(_) => ("STORAGE_ERROR".into(), "Local resource storage operation failed.".into()),
     }
 }

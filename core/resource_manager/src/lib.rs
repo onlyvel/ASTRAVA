@@ -45,6 +45,9 @@ pub struct ResourceRecord {
     pub script_modules: Vec<String>,
     #[serde(default)]
     pub size_bytes: u64,
+    /// True once the person has given the pack their own name, which updates keep.
+    #[serde(default)]
+    pub renamed: bool,
 }
 
 /// What the importer knows about a pack beyond its manifest.
@@ -139,6 +142,8 @@ pub enum ResourceError {
     DuplicateResource,
     #[error("resource identifier is invalid")]
     InvalidId,
+    #[error("resource name must contain between 1 and 120 characters")]
+    InvalidName,
 }
 
 pub struct ResourceManager<'a> {
@@ -227,6 +232,11 @@ impl<'a> ResourceManager<'a> {
         }
 
         let replaced = existing.is_some();
+        let renamed = existing.as_ref().is_some_and(|item| item.renamed);
+        let name = match &existing {
+            Some(item) if renamed => item.name.clone(),
+            _ => name,
+        };
         let record = ResourceRecord {
             id: existing
                 .as_ref()
@@ -243,6 +253,7 @@ impl<'a> ResourceManager<'a> {
             min_engine_version: validation.min_engine_version,
             script_modules: validation.script_modules,
             size_bytes: details.size_bytes,
+            renamed,
         };
 
         if !replaced {
@@ -299,6 +310,20 @@ impl<'a> ResourceManager<'a> {
                 }
             })
             .collect())
+    }
+
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<ResourceRecord, ResourceError> {
+        validate_id(id)?;
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+            return Err(ResourceError::InvalidName);
+        }
+        let mut record = self.store.get_json::<ResourceRecord>(&record_key(id))?
+            .ok_or(ResourceError::NotFound)?;
+        record.name = name.to_owned();
+        record.renamed = true;
+        self.store.put_json(&record_key(id), &record)?;
+        Ok(record)
     }
 
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<ResourceRecord, ResourceError> {
@@ -797,6 +822,20 @@ mod tests {
             manager.import(&manifest(id), ImportDetails::default(), 3),
             Err(ResourceError::DuplicateResource)
         ));
+    }
+
+    #[test]
+    fn a_new_name_survives_an_update() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        let mut db = SqliteStore::in_memory().unwrap();
+        let mut manager = ResourceManager::new(&mut db);
+        let first = manager.import_manifest(&manifest(id), None, 1).unwrap();
+        manager.rename(&first.id, "  My textures ").unwrap();
+        assert!(matches!(manager.rename(&first.id, "   "), Err(ResourceError::InvalidName)));
+        let newer = manifest(id).replacen("[1, 0, 0]", "[2, 0, 0]", 1);
+        let outcome = manager.import(&newer, ImportDetails::default(), 2).unwrap();
+        assert_eq!(outcome.resource.name, "My textures");
+        assert_eq!(outcome.resource.version, [2, 0, 0]);
     }
 
     #[test]

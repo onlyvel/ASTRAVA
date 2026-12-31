@@ -1,7 +1,7 @@
-pub mod publishing;
-
 //! ASTRAVA project metadata and active-session lifecycle.
 //! Project records never point into Minecraft-owned storage.
+
+pub mod publishing;
 
 use astrava_storage_core::{KeyValueStore, SqliteStore, StorageError};
 use serde::{Deserialize, Serialize};

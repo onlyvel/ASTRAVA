@@ -1,7 +1,7 @@
 //! Local creator-project drafts and GitHub repository metadata.
 //! Publication is deliberately not granted here: public repository/release checks
 //! and catalog writes must be performed by a trusted backend integration.
-use astrava_storage_core::{KeyValueStore, SqliteStore, StorageError};
+use astrava_storage_core::{SqliteStore, StorageError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
@@ -173,15 +173,16 @@ fn normalize_repository(input: &str) -> Result<String, CreatorProjectError> {
     let mut parts = path.split('/');
     let owner = parts.next().unwrap_or("");
     let repo_raw = parts.next().unwrap_or("");
-    if parts.next().is_some() || !valid_segment(owner) { return Err(CreatorProjectError::InvalidRepository); }
+    if parts.next().is_some() || !valid_segment(owner) || owner.contains('.') { return Err(CreatorProjectError::InvalidRepository); }
     let repo = repo_raw.strip_suffix(".git").unwrap_or(repo_raw);
     if !valid_segment(repo) { return Err(CreatorProjectError::InvalidRepository); }
     Ok(format!("https://github.com/{owner}/{repo}"))
 }
 
 fn valid_segment(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 100
-        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    // GitHub allows dots in repository names, but not the path names "." and "..".
+    !value.is_empty() && value.len() <= 100 && value != "." && value != ".."
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 fn normalize_tags(tags: Vec<String>) -> Vec<String> {
@@ -245,6 +246,16 @@ mod tests {
         assert!(normalize_repository("https://github.com/example/addon/releases").is_err());
         assert!(normalize_repository("http://github.com/example/addon").is_err());
         assert!(normalize_repository("https://evil.example/example/addon").is_err());
+    }
+
+    #[test]
+    fn accepts_dotted_repository_names_but_not_dot_paths() {
+        assert_eq!(
+            normalize_repository("https://github.com/example/my.addon").unwrap(),
+            "https://github.com/example/my.addon"
+        );
+        assert!(normalize_repository("https://github.com/example/..").is_err());
+        assert!(normalize_repository("https://github.com/ex.ample/addon").is_err());
     }
 
     #[test]

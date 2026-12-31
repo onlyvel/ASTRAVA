@@ -1,16 +1,16 @@
 package dev.astrava.platform
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.NameNotFoundException
 
 /**
- * Launches the user's already-installed official Minecraft Bedrock app.
+ * In-app Minecraft runtime entry point.
  *
- * This adapter only asks Android to open the app. It does not access,
- * inspect, copy, migrate, or modify Minecraft-owned files or app data.
+ * ASTRA must never fall back to launching the official Minecraft Activity:
+ * that would leave the ASTRA process and violate the in-app hosting contract.
+ * A real host can be enabled only after a licensed, compatible runtime bridge
+ * is present and has passed device-level validation.
  */
 object MinecraftLaunchManager {
     const val MINECRAFT_PACKAGE = "com.mojang.minecraftpe"
@@ -18,41 +18,26 @@ object MinecraftLaunchManager {
     sealed interface LaunchResult {
         data object Launched : LaunchResult
         data object NotInstalled : LaunchResult
-        data object NoLaunchActivity : LaunchResult
+        data object RuntimeUnavailable : LaunchResult
         data class Failed(val reason: String) : LaunchResult
     }
 
-    fun isInstalled(context: Context): Boolean {
-        return try {
+    fun isInstalled(context: Context): Boolean =
+        try {
             context.packageManager.getPackageInfoCompat(MINECRAFT_PACKAGE)
             true
         } catch (_: NameNotFoundException) {
             false
         }
-    }
 
-    fun launch(context: Context): LaunchResult {
-        val appContext = context.applicationContext
-        val launchIntent = appContext.packageManager
-            .getLaunchIntentForPackage(MINECRAFT_PACKAGE)
-            ?: return if (isInstalled(appContext)) {
-                LaunchResult.NoLaunchActivity
-            } else {
-                LaunchResult.NotInstalled
-            }
-
-        return try {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            appContext.startActivity(launchIntent)
-            LaunchResult.Launched
-        } catch (_: ActivityNotFoundException) {
-            LaunchResult.NoLaunchActivity
-        } catch (error: SecurityException) {
-            LaunchResult.Failed(error.message ?: "Android denied the launch request")
-        } catch (error: RuntimeException) {
-            LaunchResult.Failed(error.message ?: "Unable to launch Minecraft")
-        }
-    }
+    /**
+     * Deliberately fails closed until ASTRA has a verified in-process runtime.
+     * Package visibility and APK inspection do not make the game's Activity or
+     * native runtime loadable inside another application's sandbox.
+     */
+    fun launch(context: Context): LaunchResult =
+        if (!isInstalled(context)) LaunchResult.NotInstalled
+        else LaunchResult.RuntimeUnavailable
 
     @Suppress("DEPRECATION")
     private fun PackageManager.getPackageInfoCompat(packageName: String) =

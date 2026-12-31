@@ -1,24 +1,17 @@
 package dev.astrava.platform
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager.NameNotFoundException
 import android.net.Uri
-import android.os.Build
+import android.content.Intent
 import android.provider.Settings
 
 /**
- * What Android itself can tell ASTRA about the installed game, and the system
- * screens that fix the common problems. Nothing here opens Minecraft's files.
+ * Read-only information about the installed Minecraft package.
+ * This class never opens or modifies Minecraft-owned files or app data.
  */
 object MinecraftIntegration {
-
-    /**
-     * INSTALLED means Android can open the game for ASTRA, nothing more. There is
-     * deliberately no "connected" state: no ASTRA code runs inside Minecraft.
-     */
     enum class State { INSTALLED, NOT_INSTALLED, UNSUPPORTED, ERROR }
 
     data class Status(
@@ -38,7 +31,7 @@ object MinecraftIntegration {
             val application = info.applicationInfo
             val found = Status(
                 state = State.INSTALLED,
-                detail = "Opens as its own app. No ASTRA client is connected.",
+                detail = "Installed. ASTRA's in-app runtime bridge is not available yet.",
                 versionName = info.versionName,
                 versionCode = info.versionCodeCompat(),
                 architecture = architectureName(application?.nativeLibraryDir)
@@ -49,11 +42,6 @@ object MinecraftIntegration {
                     detail = "Minecraft is disabled in Android settings.",
                     disabled = true
                 )
-                packages.getLaunchIntentForPackage(MinecraftLaunchManager.MINECRAFT_PACKAGE) == null ->
-                    found.copy(
-                        state = State.UNSUPPORTED,
-                        detail = "This Minecraft install has no screen that Android can launch."
-                    )
                 else -> found.copy(acceptsPacks = PackTransfer.canOpenInMinecraft(context))
             }
         } catch (_: NameNotFoundException) {
@@ -63,14 +51,12 @@ object MinecraftIntegration {
         }
     }
 
-    /** Google Play's page for the game; the web page if no store app answers. */
     fun openStorePage(context: Context): Boolean {
         val id = MinecraftLaunchManager.MINECRAFT_PACKAGE
         return start(context, Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id"))) ||
             start(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
     }
 
-    /** Android's app info page for Minecraft, where a disabled game is re-enabled. */
     fun openAppSettings(context: Context): Boolean = start(
         context,
         Intent(
@@ -82,23 +68,23 @@ object MinecraftIntegration {
     private fun start(context: Context, intent: Intent): Boolean = try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: android.content.ActivityNotFoundException) {
         false
     } catch (_: SecurityException) {
         false
     }
 
-    /** Android names the native library folder after the instruction set the app runs on. */
-    private fun architectureName(nativeLibraryDir: String?): String? =
+    private fun architectureName(nativeLibraryDir: String?): String =
         when (nativeLibraryDir?.substringAfterLast('/')) {
             "arm64" -> "64-bit ARM"
             "arm" -> "32-bit ARM"
             "x86_64" -> "64-bit x86"
             "x86" -> "32-bit x86"
-            else -> null
+            else -> "Unknown"
         }
 
     @Suppress("DEPRECATION")
     private fun PackageInfo.versionCodeCompat(): Long =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) longVersionCode
+        else versionCode.toLong()
 }

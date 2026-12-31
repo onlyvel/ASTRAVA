@@ -45,8 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -208,7 +206,7 @@ internal fun OverlayScreen(onHome: () -> Unit) {
                 "Current status",
                 listOf(
                     Fact("Overlay", "Not implemented", false),
-                    Fact("Draw-over-apps permission", "Not requested"),
+                    Fact("Overlay permission", "Not requested"),
                     Fact("In-game controls", "None", false)
                 )
             )
@@ -428,11 +426,7 @@ private fun CategoryRow(preference: Preference, selected: Boolean, onClick: () -
     val tick = rememberTapFeedback()
     Row(
         Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget)
-            .clip(Astrava.ItemShape)
-            .background(if (selected) Astrava.Secondary else Color.Transparent)
-            .drawBehind {
-                if (selected) drawFacetMark(0f, size.height / 2f, 26.dp.toPx(), 3.dp.toPx(), Astrava.Silver)
-            }
+            .facetPlate(selected)
             .selectable(selected = selected, role = Role.Tab) {
                 tick()
                 onClick()
@@ -460,7 +454,15 @@ private fun LogDialog(text: String, onCleared: () -> Unit, onDismiss: () -> Unit
             clipboard.setText(AnnotatedString(text))
             onDismiss()
         },
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        actions = if (text.isEmpty()) null else {
+            {
+                SecondaryButton("Clear log", {
+                    AstraLog.clear()
+                    onCleared()
+                }, icon = AstravaIcons.Trash)
+            }
+        }
     ) {
         // Newest first, so what just happened is visible without scrolling.
         Text(
@@ -469,12 +471,6 @@ private fun LogDialog(text: String, onCleared: () -> Unit, onDismiss: () -> Unit
             color = Astrava.TextSecondary,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
         )
-        if (text.isNotEmpty()) {
-            SecondaryButton("Clear log", {
-                AstraLog.clear()
-                onCleared()
-            }, icon = AstravaIcons.Trash)
-        }
     }
 }
 

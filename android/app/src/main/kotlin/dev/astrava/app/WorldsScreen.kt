@@ -203,7 +203,7 @@ internal fun WorldsScreen(
                     }
                 }
             },
-            inspector = { modifier ->
+            inspector = { modifier, short ->
                 val world = shown.firstOrNull { it.optString("id") == selectedId } ?: shown.firstOrNull()
                 if (world == null) {
                     Inspector(modifier) {
@@ -224,28 +224,18 @@ internal fun WorldsScreen(
                         Inspector(
                             modifier,
                             actions = {
-                                PrimaryButton(
-                                    "Send to Minecraft", { onOpenInMinecraft(id) }, Modifier.fillMaxWidth(),
-                                    icon = AstravaIcons.Send, enabled = minecraft.acceptsPacks && !importing
+                                ContentActions(
+                                    short, minecraft.acceptsPacks, importing,
+                                    onSend = { onOpenInMinecraft(id) },
+                                    onSave = { onSaveCopy(id, world.optString("name")) },
+                                    onRemove = { removeId = id }
                                 )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SecondaryButton(
-                                        "Save copy", { onSaveCopy(id, world.optString("name")) },
-                                        Modifier.weight(1f), icon = AstravaIcons.Save, enabled = !importing
-                                    )
-                                    IconAction(AstravaIcons.Edit, "Rename", { renameId = id }, enabled = !importing)
-                                    IconAction(AstravaIcons.Trash, "Remove from ASTRA", { removeId = id },
-                                        enabled = !importing, tint = Astrava.Danger)
-                                }
                             }
                         ) {
                             InspectorTitle(
                                 AstravaIcons.Globe, world.optString("name", "Unnamed world"),
                                 listOfNotNull("World", world.textOrNull("game_mode")).joinToString(", ")
-                            )
+                            ) { IconAction(AstravaIcons.Edit, "Rename", { renameId = id }, enabled = !importing) }
                             WorldDetails(world, minecraft)
                             Text(
                                 "This is a copy. Playing in Minecraft does not change it, so export again " +

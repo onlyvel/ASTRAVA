@@ -33,7 +33,7 @@ private const val ALL = "all"
 
 /** How each resource kind reported by System Core is presented. */
 internal enum class PackKind(val key: String, val label: String, val group: String, val icon: ImageVector) {
-    BEHAVIOR("behavior_pack", "Behaviour pack", "Add-ons", AstravaIcons.Code),
+    BEHAVIOR("behavior_pack", "Behaviour pack", "Add-ons", AstravaIcons.Mods),
     RESOURCE("resource_pack", "Resource pack", "Textures", AstravaIcons.Resources),
     WORLD("world_template", "World template", "Templates", AstravaIcons.Cube),
     SKIN("skin_pack", "Skin pack", "Skins", AstravaIcons.Person),
@@ -207,7 +207,7 @@ internal fun ResourceManagerScreen(
                     }
                 }
             },
-            inspector = { modifier ->
+            inspector = { modifier, short ->
                 val pack = shown.firstOrNull { it.optString("id") == selectedId } ?: shown.firstOrNull()
                 if (pack == null) {
                     ImportRules(modifier)
@@ -217,21 +217,12 @@ internal fun ResourceManagerScreen(
                         Inspector(
                             modifier,
                             actions = {
-                                PrimaryButton(
-                                    "Send to Minecraft", { onOpenInMinecraft(id) }, Modifier.fillMaxWidth(),
-                                    icon = AstravaIcons.Send, enabled = minecraft.acceptsPacks && !importing
+                                ContentActions(
+                                    short, minecraft.acceptsPacks, importing,
+                                    onSend = { onOpenInMinecraft(id) },
+                                    onSave = { onSaveCopy(id, pack.optString("name")) },
+                                    onRemove = { removeId = id }
                                 )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SecondaryButton(
-                                        "Save copy", { onSaveCopy(id, pack.optString("name")) },
-                                        Modifier.weight(1f), icon = AstravaIcons.Save, enabled = !importing
-                                    )
-                                    IconAction(AstravaIcons.Trash, "Remove from ASTRA", { removeId = id },
-                                        enabled = !importing, tint = Astrava.Danger)
-                                }
                             }
                         ) {
                             val kind = PackKind.of(pack)

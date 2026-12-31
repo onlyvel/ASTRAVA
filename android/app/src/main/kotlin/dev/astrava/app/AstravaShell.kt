@@ -219,18 +219,14 @@ internal fun Sidebar(selected: AstravaSection, compact: Boolean, onSelect: (Astr
     }
 }
 
-/** The plate and facet that slide to the current destination. */
+/** The plate that slides to the current destination. */
 @Composable
 private fun SelectionMarker(index: Int, slot: Dp) {
     val top by animateDpAsState(slot * index, spring(dampingRatio = 0.8f, stiffness = 500f), label = "marker")
     Box(
         Modifier.offset(y = top).fillMaxWidth().height(slot)
-            .drawBehind {
-                drawFacetMark(0f, size.height / 2f, size.height * 0.56f, 3.dp.toPx(), Astrava.Silver)
-            }
-            .padding(start = 9.dp, end = 7.dp, top = 3.dp, bottom = 3.dp)
-            .clip(Astrava.ItemShape)
-            .background(Astrava.Secondary)
+            .padding(start = 7.dp, end = 5.dp, top = 3.dp, bottom = 3.dp)
+            .facetPlate(true)
     )
 }
 
@@ -267,14 +263,8 @@ private fun WideItem(section: AstravaSection, active: Boolean, onClick: () -> Un
         },
         tween(160), label = "navContent"
     )
-    val plate by animateColorAsState(
-        if (active) Astrava.Secondary else Color.Transparent, tween(160), label = "navPlate"
-    )
     Box(
         Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget)
-            .drawBehind {
-                if (active) drawFacetMark(0f, size.height / 2f, size.height * 0.56f, 3.dp.toPx(), Astrava.Silver)
-            }
             .selectable(selected = active, enabled = section.enabled, role = Role.Tab) {
                 tick()
                 onClick()
@@ -283,8 +273,8 @@ private fun WideItem(section: AstravaSection, active: Boolean, onClick: () -> Un
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Astrava.ItemShape).background(plate)
-                .padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).facetPlate(active)
+                .padding(start = 10.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -340,16 +330,12 @@ private fun MoreRow(section: AstravaSection, active: Boolean, modifier: Modifier
     val alpha = if (section.enabled) 1f else 0.45f
     Row(
         modifier.heightIn(min = 56.dp)
-            .clip(Astrava.ItemShape)
-            .background(if (active) Astrava.Secondary else Color.Transparent)
-            .drawBehind {
-                if (active) drawFacetMark(0f, size.height / 2f, 28.dp.toPx(), 3.dp.toPx(), Astrava.Silver)
-            }
+            .facetPlate(active)
             .clickable(enabled = section.enabled, role = Role.Button) {
                 tick()
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(start = 14.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

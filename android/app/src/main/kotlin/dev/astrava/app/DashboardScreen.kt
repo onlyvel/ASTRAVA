@@ -85,7 +85,10 @@ internal fun HomeDashboard(
                 }
                 Console(
                     state, onNavigate, onOpenItem, onImport, onDismissNotice,
-                    Modifier.width(consoleWidth).fillMaxHeight(), fill = true, recentCount = if (height >= 460.dp) 3 else 2
+                    Modifier.width(consoleWidth).fillMaxHeight(), fill = true,
+                    recentCount = if (height >= 460.dp) 3 else 2,
+                    // The device row is the first to go; its page is one tap away in "More".
+                    showDevice = height >= 420.dp
                 )
             }
         } else {
@@ -96,7 +99,7 @@ internal fun HomeDashboard(
                 Stage(state, onLaunch, (height * 0.9f).coerceAtLeast(260.dp), width)
                 Console(
                     state, onNavigate, onOpenItem, onImport, onDismissNotice,
-                    Modifier.fillMaxWidth(), fill = false, recentCount = 3
+                    Modifier.fillMaxWidth(), fill = false, recentCount = 3, showDevice = true
                 )
             }
         }
@@ -114,7 +117,9 @@ private fun Stage(state: DashboardState, onLaunch: () -> Unit, height: Dp, width
             .border(1.dp, Astrava.Line, Astrava.PanelShape)
     ) {
         HeroScene(
-            reservedStart = (if (roomy) 352.dp else 326.dp) * scale,
+            textWidth = (if (roomy) 352.dp else 326.dp) * scale,
+            titleWidth = (if (roomy) 250.dp else 180.dp) * scale,
+            launchHeight = (if (roomy) 170.dp else 140.dp) * scale,
             modifier = Modifier.matchParentSize()
         )
         Column(
@@ -208,7 +213,8 @@ private fun Console(
     onDismissNotice: () -> Unit,
     modifier: Modifier,
     fill: Boolean,
-    recentCount: Int
+    recentCount: Int,
+    showDevice: Boolean
 ) {
     Column(modifier.entrance(2).paneSurface()) {
         Column(if (fill) Modifier.weight(1f).fillMaxWidth().pageScroll() else Modifier.fillMaxWidth()) {
@@ -263,11 +269,13 @@ private fun Console(
                 detail = state.projectCount?.let { plural(it, "project") } ?: "Projects unavailable",
                 onClick = { onNavigate(AstravaSection.LAUNCHER) }
             ) { RowIcon(AstravaIcons.Projects) }
-            ConsoleRow(
-                title = Build.MODEL.ifBlank { "This device" },
-                detail = "Android ${Build.VERSION.RELEASE}",
-                onClick = { onNavigate(AstravaSection.PERFORMANCE) }
-            ) { RowIcon(AstravaIcons.Phone) }
+            if (showDevice) {
+                ConsoleRow(
+                    title = Build.MODEL.ifBlank { "This device" },
+                    detail = "Android ${Build.VERSION.RELEASE}",
+                    onClick = { onNavigate(AstravaSection.PERFORMANCE) }
+                ) { RowIcon(AstravaIcons.Phone) }
+            }
         }
         Column(Modifier.fillMaxWidth().hairlineAbove().padding(10.dp)) {
             SecondaryButton(

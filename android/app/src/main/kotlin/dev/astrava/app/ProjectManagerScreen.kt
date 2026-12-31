@@ -146,7 +146,7 @@ internal fun ProjectManagerScreen(
                     }
                 }
             },
-            inspector = { modifier ->
+            inspector = { modifier, _ ->
                 val project = find(selectedId) ?: active ?: shown.firstOrNull()
                 if (project == null) {
                     Inspector(modifier) {
@@ -167,18 +167,17 @@ internal fun ProjectManagerScreen(
                         Inspector(
                             modifier,
                             actions = {
-                                if (isActive) {
-                                    SecondaryButton("Close session", onClose, Modifier.fillMaxWidth(),
-                                        icon = AstravaIcons.Close)
-                                } else {
-                                    PrimaryButton("Open session", { onOpen(id) }, Modifier.fillMaxWidth(),
-                                        icon = AstravaIcons.Play, enabled = activeProjectId == null)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SecondaryButton(
-                                        "Rename", { pendingRename = JSONObject(project.toString()) },
-                                        Modifier.weight(1f), icon = AstravaIcons.Edit
-                                    )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isActive) {
+                                        SecondaryButton("Close session", onClose, Modifier.weight(1f),
+                                            icon = AstravaIcons.Close)
+                                    } else {
+                                        PrimaryButton("Open session", { onOpen(id) }, Modifier.weight(1f),
+                                            icon = AstravaIcons.Play, enabled = activeProjectId == null)
+                                    }
                                     IconAction(AstravaIcons.Trash, "Delete",
                                         { pendingDelete = JSONObject(project.toString()) },
                                         enabled = !isActive, tint = Astrava.Danger)
@@ -188,7 +187,10 @@ internal fun ProjectManagerScreen(
                             InspectorTitle(
                                 AstravaIcons.Projects, project.optString("name", "Unnamed project"),
                                 if (isActive) "Session open" else "Project"
-                            )
+                            ) {
+                                IconAction(AstravaIcons.Edit, "Rename",
+                                    { pendingRename = JSONObject(project.toString()) })
+                            }
                             ProjectDetails(project, isActive, active)
                         }
                     }

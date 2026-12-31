@@ -25,8 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -45,20 +43,24 @@ import androidx.compose.ui.unit.dp
  * the list stands alone and the inspector's content opens as a dialog.
  */
 
-/** [list] is told whether the inspector is showing, so it knows how to open an item. */
+/**
+ * [list] is told whether the inspector is showing, so it knows how to open an item.
+ * [inspector] is told whether it is short, so it can keep its actions to one row.
+ */
 @Composable
 internal fun Workspace(
     modifier: Modifier,
     list: @Composable (Modifier, Boolean) -> Unit,
-    inspector: @Composable (Modifier) -> Unit
+    inspector: @Composable (Modifier, Boolean) -> Unit
 ) {
     BoxWithConstraints(modifier) {
         val twoPane = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) >= 560.dp
         val side = if (maxWidth >= 840.dp) 344.dp else 292.dp
+        val short = maxHeight < 420.dp
         if (twoPane) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
                 list(Modifier.weight(1f).fillMaxHeight(), true)
-                inspector(Modifier.width(side).fillMaxHeight())
+                inspector(Modifier.width(side).fillMaxHeight(), short)
             }
         } else {
             list(Modifier.fillMaxSize(), false)
@@ -91,7 +93,12 @@ internal fun Inspector(
 
 /** What an inspector is showing: the item's mark, its name and what it is. */
 @Composable
-internal fun InspectorTitle(icon: ImageVector, title: String, kind: String) {
+internal fun InspectorTitle(
+    icon: ImageVector,
+    title: String,
+    kind: String,
+    trailing: @Composable () -> Unit = {}
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(44.dp).clip(Astrava.ItemShape).background(Astrava.Secondary),
@@ -106,6 +113,7 @@ internal fun InspectorTitle(icon: ImageVector, title: String, kind: String) {
             Text(kind, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        trailing()
     }
 }
 
@@ -135,7 +143,7 @@ internal fun visibleColumns(columns: List<TableColumn>, tableWidth: Dp): List<Ta
 internal fun TableHeader(columns: List<TableColumn>, sort: SortState, onSort: (SortState) -> Unit) {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Row(
-        Modifier.fillMaxWidth().hairlineBelow().padding(start = 46.dp, end = 12.dp),
+        Modifier.fillMaxWidth().hairlineBelow().padding(start = 44.dp, end = 22.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HeadCell("Name", NAME_COLUMN, sort, onSort, Modifier.weight(1f), Alignment.CenterStart)
@@ -200,17 +208,14 @@ internal fun TableRow(
     val tick = rememberTapFeedback()
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .background(if (selected) Astrava.Secondary else Color.Transparent)
-            .drawBehind {
-                if (selected) drawFacetMark(1.dp.toPx(), size.height / 2f, 26.dp.toPx(), 3.dp.toPx(), Astrava.Silver)
-            }
+            .facetPlate(selected)
             .hairlineBelow()
             .semantics(mergeDescendants = true) { this.selected = selected }
             .clickable(enabled = enabled, role = Role.Button) {
                 tick()
                 onClick()
             }
-            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 14.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = if (selected) Astrava.White else Astrava.Silver,

@@ -14,7 +14,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -192,11 +192,18 @@ private fun loopingPhase(period: Int): State<Float> {
 }
 
 /**
- * Night sky, island and emblem. [reservedStart] is the width the text needs; the
- * island takes what is left. Tap it to turn it, drag sideways to look around it.
+ * Night sky, island and emblem. They stand beside the text where there is room
+ * ([textWidth] from the start), or in the corner above the launch control and
+ * after the title ([launchHeight], [titleWidth]); whichever draws them larger.
+ * Tap the island to turn it, drag sideways to look around it.
  */
 @Composable
-internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
+internal fun HeroScene(
+    textWidth: Dp,
+    titleWidth: Dp,
+    launchHeight: Dp,
+    modifier: Modifier = Modifier
+) {
     val phase = loopingPhase(7000)
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -206,11 +213,16 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
     val island = remember { buildIsland() }
 
     BoxWithConstraints(modifier) {
-        val free = maxWidth - reservedStart
-        val visible = free >= 130.dp
-        val block = minOf(maxHeight / 17f, free / 11f, 34.dp).coerceAtLeast(1.dp)
-        val centreX = if (visible) maxWidth - free / 2f else maxWidth * 0.75f
-        val centreY = maxHeight / 2f + block * 0.9f
+        // The scene is about 16 blocks wide and 16.5 tall, emblem included.
+        val beside = minOf(maxHeight / 17f, (maxWidth - textWidth) / 16f)
+        val above = minOf((maxHeight - launchHeight) / 17.5f, (maxWidth - titleWidth) / 16f)
+        val raised = above > beside
+        val block = minOf(if (raised) above else beside, 34.dp).coerceAtLeast(1.dp)
+        val visible = block >= 8.dp
+        val areaWidth = maxWidth - if (raised) titleWidth else textWidth
+        val areaHeight = if (raised) maxHeight - launchHeight else maxHeight
+        val centreX = if (visible) maxWidth - areaWidth / 2f else maxWidth * 0.75f
+        val centreY = areaHeight / 2f + block * 0.75f
 
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1426), Color(0xFF111C32), Color(0xFF162239))))
@@ -273,7 +285,7 @@ internal fun HeroScene(reservedStart: Dp, modifier: Modifier = Modifier) {
         )
 
         Box(
-            Modifier.align(Alignment.CenterEnd).width(free).fillMaxHeight()
+            Modifier.align(Alignment.TopEnd).width(areaWidth).height(areaHeight)
                 .pointerInput(Unit) {
                     val limit = 36.dp.toPx()
                     detectHorizontalDragGestures(

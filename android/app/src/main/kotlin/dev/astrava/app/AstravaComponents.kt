@@ -50,13 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -96,21 +96,33 @@ internal fun plural(count: Int, noun: String): String = "$count $noun${if (count
 /** Horizontal run of the emblem's right leg per unit of height (about 20 degrees). */
 internal const val FACET_SLANT = 0.364f
 
-/** A slanted stroke at the emblem's angle: marks the current destination or row. */
-internal fun DrawScope.drawFacetMark(left: Float, centerY: Float, height: Float, width: Float, color: Color) {
-    val run = height * FACET_SLANT
-    val top = centerY - height / 2f
-    drawPath(
-        Path().apply {
-            moveTo(left, top)
-            lineTo(left + width, top)
-            lineTo(left + width + run, top + height)
-            lineTo(left + run, top + height)
-            close()
-        },
-        color
-    )
+/** A bar with rounded leading corners whose far end is cut like the emblem's right leg. */
+internal fun bladePath(size: Size, radius: Float): Path {
+    val run = size.height * FACET_SLANT
+    return Path().apply {
+        moveTo(radius, 0f)
+        lineTo(size.width - run, 0f)
+        lineTo(size.width, size.height)
+        lineTo(radius, size.height)
+        arcTo(Rect(0f, size.height - radius * 2, radius * 2, size.height), 90f, 90f, false)
+        lineTo(0f, radius)
+        arcTo(Rect(0f, 0f, radius * 2, radius * 2), 180f, 90f, false)
+        close()
+    }
 }
+
+/** Marks the current destination or row: a blade-shaped plate with its cut edge lit. */
+internal fun Modifier.facetPlate(selected: Boolean): Modifier =
+    if (!selected) this else drawBehind {
+        drawPath(bladePath(size, 6.dp.toPx()), Astrava.Secondary)
+        val stroke = 2.dp.toPx()
+        drawLine(
+            Astrava.Silver,
+            Offset(size.width - size.height * FACET_SLANT - stroke / 2f, 0f),
+            Offset(size.width - stroke / 2f, size.height),
+            strokeWidth = stroke
+        )
+    }
 
 // ---------------------------------------------------------------- surfaces
 

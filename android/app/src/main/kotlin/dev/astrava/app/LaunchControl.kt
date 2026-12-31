@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -44,24 +43,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/** A bar whose far end is cut at the angle of the emblem's right leg. */
 private object BladeShape : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val radius = with(density) { 8.dp.toPx() }
-        val run = size.height * FACET_SLANT
-        return Outline.Generic(
-            Path().apply {
-                moveTo(radius, 0f)
-                lineTo(size.width - run, 0f)
-                lineTo(size.width, size.height)
-                lineTo(radius, size.height)
-                arcTo(Rect(0f, size.height - radius * 2, radius * 2, size.height), 90f, 90f, false)
-                lineTo(0f, radius)
-                arcTo(Rect(0f, 0f, radius * 2, radius * 2), 180f, 90f, false)
-                close()
-            }
-        )
-    }
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Generic(bladePath(size, with(density) { 8.dp.toPx() }))
 }
 
 /** The second facet, parallel to the blade's cut on both sides. */

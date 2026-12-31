@@ -418,8 +418,8 @@ class MainActivity : ComponentActivity() {
                         launchNotice = Notice("Android accepted the launch request.", Tone.SUCCESS)
                     MinecraftLaunchManager.LaunchResult.NotInstalled ->
                         launchNotice = Notice("Minecraft Bedrock is not installed.", Tone.ERROR)
-                    MinecraftLaunchManager.LaunchResult.NoLaunchActivity ->
-                        launchNotice = Notice("Minecraft has no launch activity.", Tone.ERROR)
+                    MinecraftLaunchManager.LaunchResult.RuntimeUnavailable ->
+                        launchNotice = Notice("ASTRA's in-app Minecraft runtime is not available yet.", Tone.ERROR)
                     is MinecraftLaunchManager.LaunchResult.Failed ->
                         launchNotice = Notice("Launch failed: ${result.reason}", Tone.ERROR)
                 }

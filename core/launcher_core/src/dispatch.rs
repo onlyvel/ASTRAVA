@@ -154,15 +154,12 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
             "creator.project.update" => {
                 let id = payload.get("id").and_then(Value::as_str)
                     .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
-                let required = |key: &str| payload.get(key).and_then(Value::as_str)
-                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), format!("{key} is required.")));
-                let optional = |key: &str| payload.get(key).and_then(Value::as_str);
                 let tags = payload.get("tags").and_then(Value::as_array).map(|items| {
                     items.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
                 }).unwrap_or_default();
                 let item = astrava_project_system::publishing::CreatorProjectManager::new(store)
-                    .update(id, required("name")?, required("summary")?, required("description")?,
-                        optional("icon_url"), required("repository_url")?, required("category")?,
+                    .update(id, required_payload_text(&payload, "name")?, required_payload_text(&payload, "summary")?, required_payload_text(&payload, "description")?,
+                        payload.get("icon_url").and_then(Value::as_str), required_payload_text(&payload, "repository_url")?, required_payload_text(&payload, "category")?,
                         tags, now).map_err(creator_project_error)?;
                 Ok(json!({ "project": item }))
             }

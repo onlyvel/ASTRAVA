@@ -551,12 +551,12 @@ mod tests {
     #[test]
     fn creator_project_draft_actions_round_trip_through_system_api() {
         let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
-        let request = r#"{\"request_id\":\"cp1\",\"api_major\":1,\"action\":\"creator.project.create\",\"payload\":{\"name\":\"My Addon\",\"summary\":\"A useful addon\",\"description\":\"Long description\",\"repository_url\":\"https://github.com/example/addon\",\"category\":\"addons\",\"tags\":[\"survival\"]}}"#;
+        let request = r#"{"request_id":"cp1","api_major":1,"action":"creator.project.create","payload":{"name":"My Addon","summary":"A useful addon","description":"Long description","repository_url":"https://github.com/example/addon","category":"addons","tags":["survival"]}}"#;
         let created: Value = serde_json::from_str(&super::dispatch_json_with_storage(request, &mut store)).unwrap();
         assert_eq!(created["status"], "ok");
         assert_eq!(created["data"]["project"]["verification_state"], "unverified");
         let listed: Value = serde_json::from_str(&super::dispatch_json_with_storage(
-            r#"{\"request_id\":\"cp2\",\"api_major\":1,\"action\":\"creator.project.list\",\"payload\":{}}"#,
+            r#"{"request_id":"cp2","api_major":1,"action":"creator.project.list","payload":{}}"#,
             &mut store,
         )).unwrap();
         assert_eq!(listed["data"]["projects"].as_array().unwrap().len(), 1);

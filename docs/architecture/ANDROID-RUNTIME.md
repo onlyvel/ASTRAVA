@@ -193,3 +193,47 @@ A further inspection of the upstream native tree and its end-to-end test documen
 **Final source-audit conclusion:** the public LeviLauncher source is useful for understanding the Activity contract, preparation sequence, and mod preloader, but it does not provide a complete, source-buildable, clearly licensed native runtime bridge. There is no safe code-only change ASTRA can make to turn its current external launch into an internal Minecraft session. Do not copy `libgxcore.so`, `libGlossHook.a`, or proprietary game binaries; do not substitute a guessed JNI implementation or a direct native loader.
 
 **Next valid input needed:** a maintainer-provided source/build recipe and explicit reuse license for the runtime bridge and its dependencies, or a separately documented integration interface with clear permission. If that cannot be obtained, ASTRA must keep the internal host marked unavailable rather than claim completion. The existing private-storage separation and explicit user-consent rules remain unchanged.
+
+
+### Instance architecture study (2026-12-31)
+
+A source-level review of the current LeviLauncher Android tree identifies the instance model more precisely:
+
+- `GameVersion` is the version/instance descriptor. It carries a stable directory name, game version code, display name, launcher-owned version directory, installed-versus-custom origin, package identity, ABI metadata, repair flags, and a version-isolation setting.
+- `VersionManager` is the central owner of installed and custom version collections and the selected version. It persists the selected version identity and discovers the installed game plus launcher-managed version directories.
+- `InstancesActivity` is a UI over those collections: it combines installed/custom entries, supports selecting an active version, filtering, sorting, searching, and opening per-instance settings.
+- `InstanceContent` derives an instance-specific content directory only when version isolation is enabled. The source explicitly treats the official installed instance differently from launcher-managed custom instances.
+- `MinecraftRuntimePreparer` resolves the selected version descriptor first, then prepares a package workspace and runtime paths from that descriptor. The selected instance is therefore an input to runtime preparation, not merely a visual profile label.
+
+#### ASTRA implementation boundary
+
+ASTRA will implement its own clean-room instance metadata and storage manager in Kotlin. The initial instance layer will be independent of Minecraft runtime loading and will not claim that multiple metadata entries are multiple runnable game installations.
+
+Planned model:
+
+- `InstanceRecord`: immutable ID, display name, source kind, version label, ABI label, creation/update timestamps, and lifecycle state.
+- `InstanceStorageLayout`: ASTRA-owned root, per-instance files, cache, configuration, and content directories. Every resolved path must be canonicalized and verified to remain below the ASTRA instance root.
+- `InstanceRepository`: durable metadata persistence and migration/versioning.
+- `InstanceManager`: list, create, select, rename, and delete operations, with serialized mutations and a protected default instance.
+- `InstanceSource`: distinguishes metadata-only placeholders, the currently installed-game reference, and user-imported APK packages. An installed-game reference stores public package/version metadata only; it does not copy the official app's private data.
+- `InstanceLaunchReadiness`: reports metadata/storage readiness separately from native runtime compatibility. No instance may be marked launchable internally until a real compatible host exists and passes device validation.
+
+#### Storage and safety invariants
+
+- All ASTRA-managed instance data remains under ASTRA's private app storage. Do not request broad storage access.
+- Creating, selecting, renaming, or deleting an ASTRA instance must never read, alter, or delete the official Minecraft app's private data.
+- Imported APKs must be selected by the user through Android's document picker. Validate package identity, APK structure, ABI and version metadata before accepting them; do not download proprietary game packages from unofficial mirrors or bundle them in ASTRA.
+- The installed Minecraft entry is a reference to the Android-installed package, not a copy or an ASTRA-owned installation.
+- Each instance receives separate ASTRA content/config/cache roots. Existing pack/world import storage remains separate unless a future explicit, user-consented ASTRA-internal assignment flow is implemented.
+- Deleting an instance may delete only files inside that instance's canonical ASTRA-owned directory. Reject symlinks/path traversal and protect the default instance.
+- Instance selection is not proof of runtime support. The current external launch adapter remains external until the native host integration gate above is satisfied.
+
+#### Implementation sequence
+
+1. Add the Kotlin instance domain model, repository, and private storage layout with unit tests for path containment, persistence, duplicate IDs, rename/select/delete, and migration.
+2. Add an installed Minecraft reference by reading only public PackageManager metadata.
+3. Add explicit APK import through Storage Access Framework and read-only APK metadata validation. Do not extract or execute game libraries at this stage.
+4. Add version/ABI compatibility reporting as informational metadata only.
+5. Connect the selected instance to a future runtime-preparation interface only after a lawful, reproducible, version-compatible host implementation is available.
+
+This study is an architecture decision and does not yet add runtime execution, native library loading, APK redistribution, or a UI. The public LeviLauncher repository metadata declares Apache-2.0 for covered repository code; preserve required notices for any future reuse and audit every submodule/binary separately. ASTRA's implementation should remain independently authored unless a specific source file and its complete dependencies are cleared for reuse.

@@ -13,7 +13,7 @@ const MAX_ACTION_BYTES: usize = 96;
 /// True for the actions that read or write the local database.
 pub fn uses_storage(action: &str) -> bool {
     action == "system.status"
-        || ["profile.", "resource.", "project.", "world."]
+        || ["profile.", "resource.", "project.", "creator.project.", "world."]
             .iter()
             .any(|prefix| action.starts_with(prefix))
 }
@@ -130,6 +130,52 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
                 astrava_project_system::ProjectManager::new(store).delete(id).map_err(project_error)?;
                 Ok(json!({ "deleted": true, "id": id }))
             }
+            "creator.project.list" => {
+                let items = astrava_project_system::publishing::CreatorProjectManager::new(store).list().map_err(creator_project_error)?;
+                Ok(json!({ "projects": items }))
+            }
+            "creator.project.create" => {
+                let required = |key: &str| payload.get(key).and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), format!("{key} is required.")));
+                let optional = |key: &str| payload.get(key).and_then(Value::as_str);
+                let tags = payload.get("tags").and_then(Value::as_array).map(|items| {
+                    items.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
+                }).unwrap_or_default();
+                let item = astrava_project_system::publishing::CreatorProjectManager::new(store)
+                    .create(required("name")?, required("summary")?, required("description")?,
+                        optional("icon_url"), required("repository_url")?, required("category")?,
+                        tags, now).map_err(creator_project_error)?;
+                Ok(json!({ "project": item }))
+            }
+            "creator.project.get" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                let item = astrava_project_system::publishing::CreatorProjectManager::new(store)
+                    .get(id).map_err(creator_project_error)?;
+                Ok(json!({ "project": item }))
+            }
+            "creator.project.update" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                let required = |key: &str| payload.get(key).and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), format!("{key} is required.")));
+                let optional = |key: &str| payload.get(key).and_then(Value::as_str);
+                let tags = payload.get("tags").and_then(Value::as_array).map(|items| {
+                    items.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()
+                }).unwrap_or_default();
+                let item = astrava_project_system::publishing::CreatorProjectManager::new(store)
+                    .update(id, required("name")?, required("summary")?, required("description")?,
+                        optional("icon_url"), required("repository_url")?, required("category")?,
+                        tags, now).map_err(creator_project_error)?;
+                Ok(json!({ "project": item }))
+            }
+            "creator.project.delete" => {
+                let id = payload.get("id").and_then(Value::as_str)
+                    .ok_or_else(|| ("INVALID_PAYLOAD".into(), "Project ID is required.".into()))?;
+                astrava_project_system::publishing::CreatorProjectManager::new(store)
+                    .delete(id).map_err(creator_project_error)?;
+                Ok(json!({ "deleted": true, "id": id }))
+            }
             "resource.list" => {
                 let items = astrava_resource_manager::ResourceManager::new(store).list().map_err(resource_error)?;
                 Ok(json!({ "resources": items }))
@@ -244,6 +290,23 @@ pub fn dispatch_json_with_storage(input: &str, store: &mut astrava_storage_core:
             "request_id": request_id, "api_major": API_MAJOR, "status": "ok", "data": data
         })).unwrap_or_else(|_| error_response(request_id, "INTERNAL_ERROR", "Unable to encode response.", true)),
         Err((code, message)) => error_response(request_id, &code, &message, false),
+    }
+}
+
+fn creator_project_error(error: astrava_project_system::publishing::CreatorProjectError) -> (String, String) {
+    use astrava_project_system::publishing::CreatorProjectError;
+    match error {
+        CreatorProjectError::Storage(_) => ("STORAGE_ERROR".into(), "Local creator project storage operation failed.".into()),
+        CreatorProjectError::InvalidName => ("INVALID_PROJECT_NAME".into(), "Project name must contain 1–80 characters.".into()),
+        CreatorProjectError::InvalidSummary => ("INVALID_PROJECT_SUMMARY".into(), "Project summary must contain 1–160 characters.".into()),
+        CreatorProjectError::DescriptionTooLong => ("PROJECT_DESCRIPTION_TOO_LONG".into(), "Project description exceeds 10,000 characters.".into()),
+        CreatorProjectError::InvalidRepository => ("INVALID_GITHUB_REPOSITORY".into(), "Use a repository URL such as https://github.com/owner/repository.".into()),
+        CreatorProjectError::InvalidIconUrl => ("INVALID_PROJECT_ICON_URL".into(), "Project icon URL must use HTTPS.".into()),
+        CreatorProjectError::InvalidCategory => ("INVALID_PROJECT_CATEGORY".into(), "Project category must contain 1–32 characters.".into()),
+        CreatorProjectError::InvalidTags => ("INVALID_PROJECT_TAGS".into(), "Project tags are invalid or exceed the limit.".into()),
+        CreatorProjectError::NotFound => ("CREATOR_PROJECT_NOT_FOUND".into(), "Creator project does not exist.".into()),
+        CreatorProjectError::LimitReached => ("CREATOR_PROJECT_LIMIT_REACHED".into(), "Maximum creator project count reached.".into()),
+        CreatorProjectError::InvalidId => ("INVALID_CREATOR_PROJECT_ID".into(), "Creator project ID is invalid.".into()),
     }
 }
 
@@ -484,6 +547,20 @@ mod tests {
             &mut store,
         );
         assert!(listed.contains("Pack"));
+    }
+
+    #[test]
+    fn creator_project_draft_actions_round_trip_through_system_api() {
+        let mut store = astrava_storage_core::SqliteStore::in_memory().unwrap();
+        let request = r#"{\"request_id\":\"cp1\",\"api_major\":1,\"action\":\"creator.project.create\",\"payload\":{\"name\":\"My Addon\",\"summary\":\"A useful addon\",\"description\":\"Long description\",\"repository_url\":\"https://github.com/example/addon\",\"category\":\"addons\",\"tags\":[\"survival\"]}}"#;
+        let created: Value = serde_json::from_str(&super::dispatch_json_with_storage(request, &mut store)).unwrap();
+        assert_eq!(created["status"], "ok");
+        assert_eq!(created["data"]["project"]["verification_state"], "unverified");
+        let listed: Value = serde_json::from_str(&super::dispatch_json_with_storage(
+            r#"{\"request_id\":\"cp2\",\"api_major\":1,\"action\":\"creator.project.list\",\"payload\":{}}"#,
+            &mut store,
+        )).unwrap();
+        assert_eq!(listed["data"]["projects"].as_array().unwrap().len(), 1);
     }
 
     #[test]

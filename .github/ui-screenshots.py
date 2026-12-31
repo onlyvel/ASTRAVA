@@ -570,45 +570,71 @@ def main():
     sh("settings put secure show_ime_with_hard_keyboard 0")
     sh("settings put global hide_error_dialogs 1")
     sh("logcat -c")
+
+    def fill():
+        navigate("library")
+        import_file("castle", "Choose a pack", "Import")
+        import_file("midnight_one", "Import")
+        tap("Dismiss")
+        tap_row("Castle Behaviour")
+        shot("p-library")
+        visit("worlds", "p-worlds-empty")
+        import_file("sky", "Choose a world", "Import world")
+        tap("Dismiss")
+        shot("p-worlds")
+        if tap("Rename"):
+            tap("Cancel")
+            hide_keyboard()
+        visit("projects", "p-projects-empty")
+        type_project("Atlas", "Create first project")
+        tap("Dismiss")
+        tap_row("Atlas")
+        shot("p-projects")
+        if tap("Open session"):
+            time.sleep(2)
+            tap("Dismiss")
+
+    def phone():
+        visit("home", "p-home")
+        if tap("Turn the island"):
+            shot("p-home-turned")
+        texts("home")
+        visit("host", "p-host")
+        if open_more():
+            shot("p-more")
+            press_back()
+        visit("overlay", "p-overlay", settle=1)
+        if visit("settings", "p-settings") and tap("Diagnostics") and tap("View log"):
+            shot("p-log-dialog")
+            tap("Close")
+
     try:
         install("stub/stub.apk")
         make_content()
         start("phone-914x411")
         shot("p-home-empty")
-        step("library", library_flow)
-        step("worlds", worlds_flow)
-        step("projects", projects_flow)
-        step("home", home_flow)
-        step("pages", pages_flow)
+        step("fill", fill)
+        step("phone", phone)
 
         start("narrow-640x360")
-        step("narrow", lambda: narrow_flow("n"))
 
-        def narrow_pages():
-            if open_more():
-                shot("n-more")
+        def narrow():
+            visit("home", "n-home")
+            if visit("library", "n-library") and tap_row("Castle Behaviour"):
+                shot("n-library-dialog")
                 press_back()
-            for key in ("host", "device", "mods", "settings", "about"):
-                visit(key, f"n-{key}", settle=1)
 
-        step("narrow pages", narrow_pages)
+        step("narrow", narrow)
 
         sh("settings put system font_scale 1.3")
         start("narrow-640x360")
-
-        def large_text():
-            visit("home", "f-home")
-            visit("library", "f-library")
-            visit("device", "f-device")
-            visit("settings", "f-settings")
-
-        step("large text", large_text)
+        step("large text", lambda: visit("home", "f-home"))
         sh("settings put system font_scale 1.0")
 
         start("tablet-1280x800")
 
         def tablet():
-            for key in ("home", "library", "worlds", "projects", "host", "device", "settings", "about"):
+            for key in ("home", "library", "worlds", "projects"):
                 visit(key, f"t-{key}", settle=1)
 
         step("tablet", tablet)

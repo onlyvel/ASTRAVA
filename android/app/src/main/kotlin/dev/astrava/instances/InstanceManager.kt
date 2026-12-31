@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.nio.file.Files
 
 /**
  * Manages ASTRA-owned instance metadata and isolated directories.
@@ -200,6 +201,7 @@ class InstanceManager(context: Context) {
     }
 
     private fun verifyInsideRoot(candidate: File) {
+        require(!Files.isSymbolicLink(candidate.toPath())) { "Symbolic links are not allowed in instance storage." }
         val rootPath = instancesRoot.canonicalFile.toPath()
         val candidatePath = candidate.canonicalFile.toPath()
         require(candidatePath != rootPath && candidatePath.startsWith(rootPath)) {

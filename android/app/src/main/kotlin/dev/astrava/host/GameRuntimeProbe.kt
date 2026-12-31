@@ -27,19 +27,25 @@ internal class GameRuntimeProbe(
         } ?: return
         val application = game.applicationInfo
             ?: return fail("Find Minecraft", "Android returned no app record")
-        val apks = listOf(application.sourceDir) + application.splitSourceDirs.orEmpty()
+        val apks = (listOf(application.sourceDir) + application.splitSourceDirs.orEmpty())
+            .filter { it.isNotBlank() }
         val abi = processAbi()
+            ?: return fail("Read game libraries", "Android did not report a supported process ABI")
 
         val libraries = step("Read game libraries") {
+            check(apks.isNotEmpty()) { "Android returned no base or split APK paths" }
             val found = librariesByAbi(apks)
             val names = found[abi].orEmpty()
             check(names.isNotEmpty()) {
                 "no $abi libraries; APKs contain: ${found.keys.ifEmpty { setOf("none") }.joinToString()}"
             }
+            check("libminecraftpe.so" in names) {
+                "libminecraftpe.so is missing for $abi; found: ${names.keys.joinToString().ifEmpty { "none" }}"
+            }
             val detail = names.entries.joinToString("\n") { (name, size) ->
                 "  $name  ${size / 1024} KiB"
             }
-            names.keys to "${names.size} for $abi in ${apks.size} APK file(s)\n$detail"
+            names.keys to "required game library present; ${names.size} libraries for $abi in ${apks.size} APK file(s)\n$detail"
         } ?: return
 
         report(
@@ -99,9 +105,9 @@ internal class GameRuntimeProbe(
         report("FAIL $name: $reason")
     }
 
-    private fun processAbi(): String =
-        if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS.first()
-        else Build.SUPPORTED_32_BIT_ABIS.first()
+    private fun processAbi(): String? =
+        if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS.firstOrNull()
+        else Build.SUPPORTED_32_BIT_ABIS.firstOrNull()
 
     private fun librariesByAbi(apks: List<String>): Map<String, Map<String, Long>> {
         val result = sortedMapOf<String, MutableMap<String, Long>>()

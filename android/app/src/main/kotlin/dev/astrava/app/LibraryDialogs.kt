@@ -26,8 +26,8 @@ internal fun TransferNote(noun: String, canSend: Boolean) {
 }
 
 /**
- * What an inspector can do with a pack or world. Where the pane is [short] the
- * three sit on one row, so the details keep the height.
+ * What an inspector can do with a pack or world. Where the pane is [short] they
+ * sit on one row, so the details keep the height.
  */
 @Composable
 internal fun ContentActions(
@@ -36,6 +36,7 @@ internal fun ContentActions(
     busy: Boolean,
     onSend: () -> Unit,
     onSave: () -> Unit,
+    onRename: () -> Unit,
     onRemove: () -> Unit
 ) {
     val send = canSend && !busy
@@ -53,6 +54,7 @@ internal fun ContentActions(
         } else {
             SecondaryButton("Save copy", onSave, Modifier.weight(1f), icon = AstravaIcons.Save, enabled = !busy)
         }
+        IconAction(AstravaIcons.Edit, "Rename", onRename, enabled = !busy)
         IconAction(AstravaIcons.Trash, "Remove from ASTRA", onRemove, enabled = !busy, tint = Astrava.Danger)
     }
 }

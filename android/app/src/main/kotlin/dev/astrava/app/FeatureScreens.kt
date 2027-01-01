@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -176,7 +177,7 @@ internal fun ModsScreen(behaviorPacks: Int?, onOpenResources: () -> Unit) {
         subtitle = "Gameplay modifications",
         headline = "No mod support yet",
         explanation = "ASTRA can't load or manage mods. Behaviour packs in .mcpack form can be " +
-            "kept in the Library.",
+            "kept in the Content Manager.",
         groups = listOf(
             FactGroup(
                 "Current status",
@@ -189,7 +190,7 @@ internal fun ModsScreen(behaviorPacks: Int?, onOpenResources: () -> Unit) {
             )
         )
     ) {
-        SecondaryButton("Open Library", onOpenResources, icon = AstravaIcons.Resources)
+        SecondaryButton("Open Content Manager", onOpenResources, icon = AstravaIcons.Resources)
     }
 }
 
@@ -304,6 +305,7 @@ internal fun GameHostScreen(
 // ---------------------------------------------------------------- settings
 
 private enum class Preference(val label: String, val icon: ImageVector) {
+    TOOLS("Tools", AstravaIcons.Cpu),
     INTERFACE("Interface", AstravaIcons.Motion),
     STORAGE("Storage", AstravaIcons.Storage),
     DIAGNOSTICS("Diagnostics", AstravaIcons.Code),
@@ -315,17 +317,23 @@ private enum class Preference(val label: String, val icon: ImageVector) {
 internal fun SettingsScreen(
     usage: ContentLibrary.Usage?,
     onRefreshUsage: () -> Unit,
-    onCleanUp: () -> Unit
+    onCleanUp: () -> Unit,
+    onOpenTool: (AstravaSection) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = LocalUiPrefs.current
     var log by remember { mutableStateOf<String?>(null) }
-    var category by rememberSaveable { mutableStateOf(Preference.INTERFACE) }
+    var category by rememberSaveable { mutableStateOf(Preference.TOOLS) }
     LaunchedEffect(Unit) { onRefreshUsage() }
     log?.let { text -> LogDialog(text, onCleared = { log = "" }, onDismiss = { log = null }) }
 
     val content: @Composable (Preference) -> Unit = { preference ->
         when (preference) {
+            Preference.TOOLS -> Column {
+                AstravaSection.values().filter { it.isTool }.forEach { tool ->
+                    ToolRow(tool) { onOpenTool(tool) }
+                }
+            }
             Preference.INTERFACE -> {
                 if (prefs != null) {
                     Column {
@@ -362,7 +370,12 @@ internal fun SettingsScreen(
             }
             Preference.PRIVACY -> {
                 Column {
-                    SettingRow("Projects and packs", "Stay in storage only ASTRA can read.", "Private")
+                    SettingRow("Projects and content", "Stay in storage only ASTRA can read.", "Private")
+                    SettingRow(
+                        "Network",
+                        "Only the project catalog and GitHub, when you browse, download or publish.",
+                        "On use"
+                    )
                     SettingRow("Android backup", "Turned off for ASTRA data.", "Off")
                     SettingRow("Minecraft data", "ASTRA never reads or writes game folders.", "Untouched", last = true)
                 }
@@ -371,7 +384,7 @@ internal fun SettingsScreen(
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader("Settings", "Interface, storage, diagnostics and privacy") {
+        PageHeader("Settings", "Tools, interface, storage, diagnostics and privacy") {
             SecondaryButton("Android app info", {
                 val intent = Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -418,6 +431,30 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+/** A tool page that opens from Settings. */
+@Composable
+private fun ToolRow(tool: AstravaSection, onClick: () -> Unit) {
+    val tick = rememberTapFeedback()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).hairlineBelow()
+            .clickable(role = Role.Button) {
+                tick()
+                onClick()
+            }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(tool.icon, contentDescription = null, tint = Astrava.Silver, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tool.title, color = Astrava.White, style = MaterialTheme.typography.titleSmall)
+            Text(tool.summary, color = Astrava.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(AstravaIcons.Chevron, contentDescription = null, tint = Astrava.TextSecondary,
+            modifier = Modifier.size(16.dp))
     }
 }
 

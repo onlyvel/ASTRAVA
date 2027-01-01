@@ -50,7 +50,8 @@ internal fun ProjectManagerScreen(
     onClose: () -> Unit,
     onDelete: (String) -> Unit,
     onRename: (String, String) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    header: SectionHeader
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<JSONObject?>(null) }
@@ -71,15 +72,9 @@ internal fun ProjectManagerScreen(
     fun find(id: String?) = projects.firstOrNull { it.optString("id") == id }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
-        PageHeader(
-            "Projects",
-            when {
-                activeProjectId != null -> "Session open: ${active?.optString("name") ?: "a project"}"
-                else -> "Local project records and sessions"
-            }
-        ) {
+        header {
             IconAction(AstravaIcons.Refresh, "Refresh projects", onRefresh, enabled = !loading)
-            PrimaryButton("New project", { showCreate = true }, icon = AstravaIcons.Add)
+            PrimaryButton("New workspace", { showCreate = true }, icon = AstravaIcons.Add)
         }
         Workspace(
             Modifier.weight(1f).fillMaxWidth(),
@@ -89,7 +84,7 @@ internal fun ProjectManagerScreen(
                         val id = project.optString("id")
                         val isActive = id == activeProjectId
                         AstravaDialog(
-                            title = project.optString("name", "Unnamed project"),
+                            title = project.optString("name", "Unnamed workspace"),
                             icon = AstravaIcons.Projects,
                             confirmLabel = if (isActive) "Close session" else "Open session",
                             confirmEnabled = isActive || activeProjectId == null,
@@ -152,11 +147,11 @@ internal fun ProjectManagerScreen(
                     Inspector(modifier) {
                         SectionTitle("Sessions")
                         Text(
-                            "One project can be open at a time.",
+                            "One workspace can be open at a time.",
                             color = Astrava.TextSecondary, style = MaterialTheme.typography.bodyMedium
                         )
                         Column {
-                            DataRow("Saved projects", projects.size.toString())
+                            DataRow("Saved workspaces", projects.size.toString())
                             DataRow("Stored", "On this device", divider = false)
                         }
                     }
@@ -185,8 +180,8 @@ internal fun ProjectManagerScreen(
                             }
                         ) {
                             InspectorTitle(
-                                AstravaIcons.Projects, project.optString("name", "Unnamed project"),
-                                if (isActive) "Session open" else "Project"
+                                AstravaIcons.Projects, project.optString("name", "Unnamed workspace"),
+                                if (isActive) "Session open" else "Workspace"
                             ) {
                                 IconAction(AstravaIcons.Edit, "Rename",
                                     { pendingRename = JSONObject(project.toString()) })
@@ -203,7 +198,7 @@ internal fun ProjectManagerScreen(
         var name by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }
         AstravaDialog(
-            title = "Create project",
+            title = "Create workspace",
             icon = AstravaIcons.Add,
             confirmLabel = "Create",
             confirmEnabled = name.trim().isNotEmpty(),
@@ -215,7 +210,7 @@ internal fun ProjectManagerScreen(
         ) {
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(NAME_LIMIT) },
-                label = { Text("Project name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 shape = Astrava.ItemShape,
                 supportingText = { Text("${name.length} / $NAME_LIMIT") }
             )
@@ -230,7 +225,7 @@ internal fun ProjectManagerScreen(
     pendingRename?.let { project ->
         var name by remember(project.optString("id")) { mutableStateOf(project.optString("name")) }
         AstravaDialog(
-            title = "Rename project",
+            title = "Rename workspace",
             icon = AstravaIcons.Edit,
             confirmLabel = "Save",
             confirmEnabled = name.trim().isNotEmpty(),
@@ -242,7 +237,7 @@ internal fun ProjectManagerScreen(
         ) {
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(NAME_LIMIT) },
-                label = { Text("Project name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 shape = Astrava.ItemShape,
                 supportingText = { Text("${name.length} / $NAME_LIMIT") }
             )
@@ -251,7 +246,7 @@ internal fun ProjectManagerScreen(
 
     pendingDelete?.let { project ->
         AstravaDialog(
-            title = "Delete project?",
+            title = "Delete workspace?",
             icon = AstravaIcons.Trash,
             confirmLabel = "Delete",
             destructive = true,
@@ -262,7 +257,7 @@ internal fun ProjectManagerScreen(
             onDismiss = { pendingDelete = null }
         ) {
             Text(
-                "“${project.optString("name")}” will be removed from the ASTRA project library. " +
+                "“${project.optString("name")}” will be removed from your workspaces. " +
                     "This cannot be undone.",
                 color = Astrava.TextSecondary,
                 style = MaterialTheme.typography.bodyLarge
@@ -275,17 +270,17 @@ internal fun ProjectManagerScreen(
 private fun ProjectState(loadState: LoadState, onRefresh: () -> Unit, onCreate: () -> Unit, modifier: Modifier) {
     when (loadState) {
         LoadState.Loading -> StateView(
-            "Loading projects", "Reading your project library.", modifier, tone = Tone.PROGRESS
+            "Loading workspaces", "Reading your saved workspaces.", modifier, tone = Tone.PROGRESS
         )
         is LoadState.Failed -> StateView(
-            "Projects unavailable", loadState.message, modifier,
+            "Workspaces unavailable", loadState.message, modifier,
             icon = AstravaIcons.Alert, tone = Tone.ERROR
         ) { SecondaryButton("Try again", onRefresh, icon = AstravaIcons.Refresh) }
         LoadState.Ready -> StateView(
-            "No projects yet",
-            "A project is a local record with a name, description and session history.",
+            "No workspaces yet",
+            "A workspace is a local record with a name, description and session history, for work in progress.",
             modifier, icon = AstravaIcons.Projects
-        ) { PrimaryButton("Create first project", onCreate, icon = AstravaIcons.Add) }
+        ) { PrimaryButton("Create a workspace", onCreate, icon = AstravaIcons.Add) }
     }
 }
 
@@ -299,7 +294,7 @@ private fun SessionBar(project: JSONObject?, onClose: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Session open", color = Astrava.Success, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            Text(project?.optString("name") ?: "Active project", color = Astrava.White,
+            Text(project?.optString("name") ?: "Active workspace", color = Astrava.White,
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
@@ -353,7 +348,7 @@ private fun ProjectRow(
     val description = project.optString("description")
     TableRow(
         icon = AstravaIcons.Projects,
-        title = project.optString("name", "Unnamed project"),
+        title = project.optString("name", "Unnamed workspace"),
         cells = cells,
         columns = columns,
         selected = selected,

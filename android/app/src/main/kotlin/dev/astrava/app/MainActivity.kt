@@ -1,13 +1,18 @@
 package dev.astrava.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,25 +31,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import dev.astrava.diagnostics.AstraLog
+import dev.astrava.download.DownloadState
+import dev.astrava.platform.DownloadService
 import dev.astrava.platform.ContentLibrary
 import dev.astrava.platform.MinecraftIntegration
 import dev.astrava.platform.MinecraftLaunchManager
 import dev.astrava.platform.PackTransfer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
 private const val MISSING_FILE = "ASTRA no longer has this file. Import it again."
+private const val ASKED_NOTIFICATIONS = "asked_notifications"
 
 class MainActivity : ComponentActivity() {
     private var coreStatus by mutableStateOf("Connecting to System Core…")
@@ -65,8 +79,10 @@ class MainActivity : ComponentActivity() {
     private var worldLoadState by mutableStateOf<LoadState>(LoadState.Loading)
     private var assessments by mutableStateOf<Map<String, JSONObject>>(emptyMap())
     private var storageUsage by mutableStateOf<ContentLibrary.Usage?>(null)
-    // A pack or world picked on Home, to be shown by its library page.
+    // "pack:<id>" or "world:<id>" picked on Home, to be shown by the Content Manager.
     private var focusItem by mutableStateOf<String?>(null)
+    // Resource Center and Projects state, kept while moving between pages.
+    private val hub by viewModels<HubViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,13 +105,39 @@ class MainActivity : ComponentActivity() {
                 exportKey = null
                 if (uri != null && key != null) lifecycleScope.launch { saveCopy(key, uri) }
             }
+            // Downloads carry on either way; without it their notification is hidden.
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) {}
+            val downloadActions = remember {
+                // The service keeps ASTRA alive while files arrive.
+                fun keepGoing() {
+                    DownloadService.start(this)
+                    if (Build.VERSION.SDK_INT >= 33 && shouldAskForNotifications()) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                DownloadActions(
+                    start = { project, release, asset ->
+                        hub.download(project, release, asset)
+                        keepGoing()
+                    },
+                    resume = { id ->
+                        runtime.downloads.resume(id)
+                        keepGoing()
+                    },
+                    pause = { id -> runtime.downloads.pause(id) },
+                    cancel = { id -> runtime.downloads.cancel(id) }
+                )
+            }
             AstravaTheme {
                 AstravaShell(
                     onImport = { resourcePicker.launch(arrayOf("*/*")) },
                     onSaveCopy = { key, fileName ->
                         exportKey = key
                         packSaver.launch(fileName)
-                    }
+                    },
+                    downloadActions = downloadActions
                 )
             }
         }
@@ -180,7 +222,7 @@ class MainActivity : ComponentActivity() {
         } catch (error: CancellationException) {
             throw error // The screen went away; nothing failed.
         } catch (error: Exception) {
-            projectLoadState = LoadState.Failed(error.message ?: "Unable to load project library.")
+            projectLoadState = LoadState.Failed(error.message ?: "Unable to load your workspaces.")
         } catch (_: LinkageError) {
             projectLoadState = LoadState.Failed("Native Core unavailable")
         }
@@ -209,27 +251,27 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun createProject(name: String, description: String) = runProjectAction(
         "project.create", JSONObject().put("name", name).put("description", description),
-        "Project created.", "Project creation failed."
+        "Workspace created.", "The workspace could not be created."
     )
 
     private suspend fun openProject(id: String) = runProjectAction(
         "project.open", JSONObject().put("id", id),
-        "Project session opened.", "Unable to open project."
+        "Workspace opened.", "Unable to open the workspace."
     )
 
     private suspend fun closeProject() = runProjectAction(
         "project.close", JSONObject(),
-        "Project session closed.", "Unable to close project session."
+        "Workspace closed.", "Unable to close the workspace."
     )
 
     private suspend fun deleteProject(id: String) = runProjectAction(
         "project.delete", JSONObject().put("id", id),
-        "Project deleted.", "Unable to delete project."
+        "Workspace deleted.", "Unable to delete the workspace."
     )
 
     private suspend fun renameProject(id: String, name: String) = runProjectAction(
         "project.rename", JSONObject().put("id", id).put("name", name),
-        "Project renamed.", "Unable to rename project."
+        "Workspace renamed.", "Unable to rename the workspace."
     )
 
     private suspend fun refreshResourceLibrary() {
@@ -331,13 +373,47 @@ class MainActivity : ComponentActivity() {
         responseData(runtime.dispatch("world.rename", JSONObject().put("id", id).put("name", name)))
     }
 
+    private suspend fun renameContent(key: String, name: String) {
+        val id = key.substringAfter(':')
+        if (key.startsWith("world:")) renameWorld(id, name)
+        else changeLibrary("Pack renamed.") { runtime.content.renamePack(id, name) }
+    }
+
+    private suspend fun removeContent(key: String) {
+        val id = key.substringAfter(':')
+        if (key.startsWith("world:")) {
+            changeLibrary("World removed from ASTRA.") { runtime.content.removeWorld(id) }
+        } else {
+            changeLibrary("Pack removed from ASTRA.") { runtime.content.removePack(id) }
+        }
+    }
+
+    /** Asked once, when the first download starts. */
+    private fun shouldAskForNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return false
+        val preferences = getPreferences(MODE_PRIVATE)
+        if (preferences.getBoolean(ASKED_NOTIFICATIONS, false)) return false
+        preferences.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+        return true
+    }
+
+    /** Packs and worlds are one library on screen; a failure of either is shown. */
+    private fun libraryLoadState(): LoadState {
+        val states = listOf(resourceLoadState, worldLoadState)
+        return states.firstOrNull { it is LoadState.Failed }
+            ?: states.firstOrNull { it == LoadState.Loading }
+            ?: LoadState.Ready
+    }
+
     private fun refreshStorageUsage() {
         lifecycleScope.launch { storageUsage = runtime.content.usage() }
     }
 
     private fun clearTemporaryFiles() {
         lifecycleScope.launch {
-            runtime.content.cleanUp()
+            runtime.content.cleanUp(includeNetworkCache = true)
             storageUsage = runtime.content.usage()
         }
     }
@@ -433,13 +509,41 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AstravaShell(onImport: () -> Unit, onSaveCopy: (String, String) -> Unit) {
+    private fun AstravaShell(
+        onImport: () -> Unit,
+        onSaveCopy: (String, String) -> Unit,
+        downloadActions: DownloadActions
+    ) {
         var selected by rememberSaveable { mutableStateOf(AstravaSection.HOME) }
-        // A finished library message belongs to the page it appeared on.
+        // Where a tool page was opened from, which is where Back returns.
+        var origin by rememberSaveable { mutableStateOf(AstravaSection.SETTINGS) }
+        var contentTab by rememberSaveable { mutableStateOf(ContentTab.ALL) }
+        var projectsTab by rememberSaveable { mutableStateOf(ProjectsTab.MINE) }
         fun select(section: AstravaSection) {
-            if (section != selected && resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
+            if (section != selected) {
+                // A finished library message belongs to the page it appeared on.
+                if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
+                if (section.isTool && !selected.isTool) origin = selected
+            } else if (section == AstravaSection.RESOURCE_CENTER) {
+                hub.close()
+            }
             selected = section
         }
+        BackHandler(enabled = selected.isTool) { select(origin) }
+
+        // A download that finishes has added to the library, whatever page is showing.
+        LaunchedEffect(Unit) {
+            runtime.downloads.items
+                .map { items -> items.filter { it.state is DownloadState.Done }.map { it.spec.id }.toSet() }
+                .distinctUntilChanged()
+                .collect { done ->
+                    if (done.isNotEmpty()) {
+                        refreshResourceLibrary()
+                        refreshWorldLibrary()
+                    }
+                }
+        }
+
         BoxWithConstraints(Modifier.fillMaxSize().astravaBackdrop()) {
             val compact = maxWidth < 900.dp || maxHeight < 500.dp
             val edge = if (compact) 12.dp else 20.dp
@@ -463,7 +567,45 @@ class MainActivity : ComponentActivity() {
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) },
                         label = "section"
                     ) { section ->
-                        SectionContent(section, onImport, onSaveCopy) { select(it) }
+                        val back: (() -> Unit)? = if (section.isTool) {
+                            { select(origin) }
+                        } else null
+                        CompositionLocalProvider(LocalBack provides back) {
+                            when (section) {
+                                AstravaSection.HOME -> HomeDashboard(
+                                    dashboardState(),
+                                    onLaunch = { onLaunchAction() },
+                                    onNavigate = { target ->
+                                        // The only Projects row on Home is the open workspace.
+                                        if (target == AstravaSection.PROJECTS) projectsTab = ProjectsTab.WORKSPACES
+                                        select(target)
+                                    },
+                                    onOpenItem = { item ->
+                                        focusItem = (if (item.isWorld) "world:" else "pack:") + item.id
+                                        select(AstravaSection.CONTENT)
+                                    },
+                                    onImport = onImport,
+                                    onDismissNotice = { resourceNotice = null }
+                                )
+                                AstravaSection.RESOURCE_CENTER -> {
+                                    val downloads by runtime.downloads.items.collectAsState()
+                                    ResourceCenterScreen(
+                                        hub, minecraft.versionName, downloads, downloadActions,
+                                        onOpenContent = {
+                                            contentTab = ContentTab.ALL
+                                            select(AstravaSection.CONTENT)
+                                        }
+                                    )
+                                }
+                                AstravaSection.CONTENT -> LibrarySection(
+                                    contentTab, { contentTab = it }, onImport, onSaveCopy, downloadActions
+                                )
+                                AstravaSection.PROJECTS -> ProjectsHubScreen(
+                                    hub, projectsTab, { projectsTab = it }
+                                ) { header -> WorkspacesSection(header) }
+                                else -> ToolSection(section, { contentTab = it }) { select(it) }
+                            }
+                        }
                     }
                 }
             }
@@ -471,103 +613,98 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun SectionContent(
-        section: AstravaSection,
+    private fun LibrarySection(
+        tab: String,
+        onTab: (String) -> Unit,
         onImport: () -> Unit,
         onSaveCopy: (String, String) -> Unit,
+        downloadActions: DownloadActions
+    ) {
+        val downloads by runtime.downloads.items.collectAsState()
+        ContentScreen(
+            tab = tab,
+            onTab = onTab,
+            packs = resourceItems,
+            worlds = worldItems,
+            assessments = assessments,
+            loadState = libraryLoadState(),
+            notice = resourceNotice,
+            onDismissNotice = { resourceNotice = null },
+            minecraft = minecraft,
+            onImport = onImport,
+            onRefresh = {
+                if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
+                lifecycleScope.launch {
+                    refreshResourceLibrary()
+                    refreshWorldLibrary()
+                }
+            },
+            commands = ContentCommands(
+                open = { key -> openInMinecraft(key) },
+                save = { key, name -> onSaveCopy(key, exportName(key, name)) },
+                rename = { key, name -> lifecycleScope.launch { renameContent(key, name) } },
+                remove = { key -> lifecycleScope.launch { removeContent(key) } }
+            ),
+            history = runtime.content.history,
+            downloads = downloads,
+            downloadActions = downloadActions,
+            focusKey = focusItem,
+            onFocusHandled = { focusItem = null }
+        )
+    }
+
+    @Composable
+    private fun WorkspacesSection(header: SectionHeader) {
+        ProjectManagerScreen(
+            projects = projectItems,
+            activeProjectId = activeProjectId,
+            loadState = projectLoadState,
+            notice = projectNotice,
+            onDismissNotice = { projectNotice = null },
+            onCreate = { name, description -> lifecycleScope.launch { createProject(name, description) } },
+            onOpen = { id -> lifecycleScope.launch { openProject(id) } },
+            onClose = { lifecycleScope.launch { closeProject() } },
+            onDelete = { id -> lifecycleScope.launch { deleteProject(id) } },
+            onRename = { id, name -> lifecycleScope.launch { renameProject(id, name) } },
+            onRefresh = {
+                projectNotice = null
+                lifecycleScope.launch { refreshProjectLibrary() }
+            },
+            header = header
+        )
+    }
+
+    /** Settings and the tool pages that open from it. */
+    @Composable
+    private fun ToolSection(
+        section: AstravaSection,
+        onContentTab: (String) -> Unit,
         onNavigate: (AstravaSection) -> Unit
     ) {
         when (section) {
-            AstravaSection.HOME -> HomeDashboard(
-                dashboardState(),
-                onLaunch = { onLaunchAction() },
-                onNavigate = onNavigate,
-                onOpenItem = { item ->
-                    focusItem = item.id
-                    onNavigate(if (item.isWorld) AstravaSection.WORLDS else AstravaSection.RESOURCES)
-                },
-                onImport = onImport,
-                onDismissNotice = { resourceNotice = null }
+            AstravaSection.SETTINGS -> SettingsScreen(
+                usage = storageUsage,
+                onRefreshUsage = { refreshStorageUsage() },
+                onCleanUp = { clearTemporaryFiles() },
+                onOpenTool = onNavigate
             )
             AstravaSection.GAME_HOST -> GameHostScreen(
                 minecraft = minecraft,
                 onLaunchExternal = { onLaunchAction() }
             )
-            AstravaSection.LAUNCHER -> ProjectManagerScreen(
-                projects = projectItems,
-                activeProjectId = activeProjectId,
-                loadState = projectLoadState,
-                notice = projectNotice,
-                onDismissNotice = { projectNotice = null },
-                onCreate = { name, description -> lifecycleScope.launch { createProject(name, description) } },
-                onOpen = { id -> lifecycleScope.launch { openProject(id) } },
-                onClose = { lifecycleScope.launch { closeProject() } },
-                onDelete = { id -> lifecycleScope.launch { deleteProject(id) } },
-                onRename = { id, name -> lifecycleScope.launch { renameProject(id, name) } },
-                onRefresh = {
-                    projectNotice = null
-                    lifecycleScope.launch { refreshProjectLibrary() }
-                }
-            )
-            AstravaSection.RESOURCES -> ResourceManagerScreen(
-                resources = resourceItems,
-                assessments = assessments,
-                loadState = resourceLoadState,
-                notice = resourceNotice,
-                onDismissNotice = { resourceNotice = null },
-                onImport = onImport,
-                minecraft = minecraft,
-                onOpenInMinecraft = { id -> openInMinecraft("pack:$id") },
-                onSaveCopy = { id, name -> onSaveCopy("pack:$id", exportName("pack:$id", name)) },
-                onRemove = { id ->
-                    lifecycleScope.launch {
-                        changeLibrary("Pack removed from ASTRA.") { runtime.content.removePack(id) }
-                    }
-                },
-                onRefresh = {
-                    if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
-                    lifecycleScope.launch { refreshResourceLibrary() }
-                },
-                focusId = focusItem,
-                onFocusHandled = { focusItem = null }
-            )
-            AstravaSection.WORLDS -> WorldsScreen(
-                worlds = worldItems,
-                loadState = worldLoadState,
-                notice = resourceNotice,
-                onDismissNotice = { resourceNotice = null },
-                onImport = onImport,
-                minecraft = minecraft,
-                onOpenInMinecraft = { id -> openInMinecraft("world:$id") },
-                onSaveCopy = { id, name -> onSaveCopy("world:$id", exportName("world:$id", name)) },
-                onRename = { id, name -> lifecycleScope.launch { renameWorld(id, name) } },
-                onRemove = { id ->
-                    lifecycleScope.launch {
-                        changeLibrary("World removed from ASTRA.") { runtime.content.removeWorld(id) }
-                    }
-                },
-                onRefresh = {
-                    if (resourceNotice?.tone != Tone.PROGRESS) resourceNotice = null
-                    lifecycleScope.launch { refreshWorldLibrary() }
-                },
-                focusId = focusItem,
-                onFocusHandled = { focusItem = null }
-            )
             AstravaSection.MODS -> ModsScreen(
                 behaviorPacks = resourceItems.count { it.optString("kind") == "behavior_pack" }
                     .takeIf { resourceLoadState == LoadState.Ready || resourceItems.isNotEmpty() },
-                onOpenResources = { onNavigate(AstravaSection.RESOURCES) }
+                onOpenResources = {
+                    onContentTab(PackKind.BEHAVIOR.key)
+                    onNavigate(AstravaSection.CONTENT)
+                }
             )
             AstravaSection.PERFORMANCE -> PerformanceScreen()
             AstravaSection.OVERLAY -> OverlayScreen(onHome = { onNavigate(AstravaSection.HOME) })
             AstravaSection.MCP -> ConnectorsScreen(onAbout = { onNavigate(AstravaSection.ABOUT) })
-            AstravaSection.SETTINGS -> SettingsScreen(
-                usage = storageUsage,
-                onRefreshUsage = { refreshStorageUsage() },
-                onCleanUp = { clearTemporaryFiles() }
-            )
             AstravaSection.ABOUT -> AboutScreen(coreInfo)
-            AstravaSection.SOCIAL -> Unit
+            else -> Unit
         }
     }
 

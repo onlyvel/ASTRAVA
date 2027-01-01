@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,7 +133,7 @@ internal fun Modifier.paneSurface(): Modifier =
         .background(Astrava.Pane)
         .border(1.dp, Astrava.Line, Astrava.PanelShape)
 
-/** A floating surface: dialogs and the "More" panel. */
+/** A floating surface such as a dialog. */
 internal fun Modifier.astravaPanel(): Modifier =
     clip(Astrava.PanelShape)
         .background(Astrava.Surface)
@@ -524,6 +525,9 @@ internal fun Meter(fraction: Float, modifier: Modifier = Modifier) {
 
 // ---------------------------------------------------------------- page chrome
 
+/** Set on pages that were opened from another page, which their header returns to. */
+internal val LocalBack = compositionLocalOf<(() -> Unit)?> { null }
+
 /** Page title, one line of context and the page's actions. */
 @Composable
 internal fun PageHeader(
@@ -531,10 +535,15 @@ internal fun PageHeader(
     subtitle: String,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    val back = LocalBack.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = Astrava.TouchTarget),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (back != null) {
+            IconAction(AstravaIcons.Back, "Back", back)
+            Spacer(Modifier.width(4.dp))
+        }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(title, color = Astrava.White, style = MaterialTheme.typography.titleLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)

@@ -87,7 +87,7 @@ internal fun HomeDashboard(
                     state, onNavigate, onOpenItem, onImport, onDismissNotice,
                     Modifier.width(consoleWidth).fillMaxHeight(), fill = true,
                     recentCount = if (height >= 460.dp) 3 else 2,
-                    // The device row is the first to go; its page is one tap away in "More".
+                    // The device row is the first to go; its page is also under Settings.
                     showDevice = height >= 420.dp
                 )
             }
@@ -265,9 +265,9 @@ private fun Console(
             }
 
             ConsoleRow(
-                title = state.activeProjectName ?: "No session open",
-                detail = state.projectCount?.let { plural(it, "project") } ?: "Projects unavailable",
-                onClick = { onNavigate(AstravaSection.LAUNCHER) }
+                title = state.activeProjectName ?: "No workspace open",
+                detail = state.projectCount?.let { plural(it, "workspace") } ?: "Workspaces unavailable",
+                onClick = { onNavigate(AstravaSection.PROJECTS) }
             ) { RowIcon(AstravaIcons.Projects) }
             if (showDevice) {
                 ConsoleRow(

@@ -79,6 +79,8 @@ class DownloadCoordinator(
         set(id, DownloadState.Paused(engine.bytesOnDisk(id)))
     }
 
+    fun pauseAll() = _items.value.forEach { pause(it.spec.id) }
+
     /** Stops a download and throws away what arrived. */
     @Synchronized
     fun cancel(id: String) {

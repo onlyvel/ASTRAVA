@@ -47,6 +47,9 @@ class ContentLibrary(
 
     data class Usage(val packs: Long, val worlds: Long, val temporary: Long, val free: Long)
 
+    /** Icons, screenshots and GitHub answers kept to save requests. */
+    private val networkCache get() = File(appContext.filesDir, NETWORK_DIRECTORY)
+
     /** Brings in a document the user picked. */
     suspend fun import(uri: Uri): ImportReport = lock.withLock {
         withContext(Dispatchers.IO) {
@@ -227,9 +230,10 @@ class ContentLibrary(
         }
     }
 
-    /** Clears what an interrupted import or export left behind. */
-    suspend fun cleanUp() = lock.withLock {
+    /** Clears what an interrupted import or export left behind, and on request the network cache. */
+    suspend fun cleanUp(includeNetworkCache: Boolean = false) = lock.withLock {
         withContext(Dispatchers.IO) {
+            if (includeNetworkCache) networkCache.deleteRecursively()
             staging.deleteRecursively()
             appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
             packDirectory().listFiles { file -> file.name.endsWith(".part") }?.forEach { it.delete() }
@@ -243,7 +247,7 @@ class ContentLibrary(
         Usage(
             packs = sizeOf(packDirectory()),
             worlds = sizeOf(worldDirectory()),
-            temporary = sizeOf(staging) + sizeOf(appContext.cacheDir),
+            temporary = sizeOf(staging) + sizeOf(appContext.cacheDir) + sizeOf(networkCache),
             free = appContext.filesDir.usableSpace
         )
     }
@@ -322,6 +326,7 @@ class ContentLibrary(
         private const val PACK_DIRECTORY = "resources/imports"
         private const val WORLD_DIRECTORY = "worlds"
         private const val HISTORY_FILE = "history/history.json"
+        const val NETWORK_DIRECTORY = "network"
         private const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
         private const val MAX_UNPACKED_BYTES = 2L * 1024 * 1024 * 1024
         private const val SPACE_MARGIN = 64L * 1024 * 1024

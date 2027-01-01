@@ -18,7 +18,7 @@ data class CatalogConfig(val url: String, val key: String) {
 
 class CatalogException(val code: String, message: String) : IOException(message)
 
-/** A project as its owner sees it, with the releases the catalog last synchronised. */
+/** Reads the public catalog and asks its Edge Function for every change. */
 class CatalogClient(
     private val config: CatalogConfig,
     private val policy: UrlPolicy? = null
@@ -51,7 +51,7 @@ class CatalogClient(
         "releases",
         listOf(
             "select" to "github_release_id,tag,name,notes,prerelease,published_at," +
-                "assets(github_asset_id,name,size,download_count,download_url,digest)",
+                "assets(github_asset_id,name,size,download_count,download_url,sha256)",
             "project_id" to "eq.$projectId",
             "order" to "published_at.desc"
         )
@@ -143,7 +143,7 @@ class CatalogClient(
                 size = asset.getLong("size"),
                 downloads = asset.optLong("download_count"),
                 url = asset.getString("download_url"),
-                sha256 = asset.textOrNull("digest")
+                sha256 = asset.textOrNull("sha256")
             )
         }
     )

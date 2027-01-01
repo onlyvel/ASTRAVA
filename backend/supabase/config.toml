@@ -1,0 +1,7 @@
+# Run the Supabase CLI from the repository root with `--workdir backend`.
+project_id = "astra-catalog"
+
+[functions.catalog]
+# The app sends a publishable key, which is not a JWT. The function authorises
+# every write itself, against GitHub.
+verify_jwt = false

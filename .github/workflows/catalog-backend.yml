@@ -1,0 +1,42 @@
+name: Catalog Backend CI
+
+on:
+  push:
+    paths:
+      - 'backend/supabase/**'
+      - '.github/workflows/catalog-backend.yml'
+  pull_request:
+    paths:
+      - 'backend/supabase/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch PostgREST
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/postgrest.tar.xz \
+            https://github.com/PostgREST/postgrest/releases/download/v13.0.4/postgrest-v13.0.4-linux-static-x86-64.tar.xz
+          mkdir -p /tmp/postgrest
+          tar -xJf /tmp/postgrest.tar.xz -C /tmp/postgrest
+
+      - name: Test migrations, access rules and the catalog function
+        run: POSTGREST=/tmp/postgrest/postgrest backend/supabase/tests/run.sh

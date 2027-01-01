@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Public settings of the project catalog. Empty means the app says it is not connected.
+fun catalogSetting(property: String, variable: String): String =
+    (project.findProperty(property) as String? ?: System.getenv(variable)).orEmpty().trim()
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "dev.astrava.app"
     compileSdk = 35
@@ -14,6 +19,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("String", "CATALOG_URL", "\"${catalogSetting("astra.catalogUrl", "ASTRA_CATALOG_URL")}\"")
+        buildConfigField("String", "CATALOG_KEY", "\"${catalogSetting("astra.catalogKey", "ASTRA_CATALOG_KEY")}\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

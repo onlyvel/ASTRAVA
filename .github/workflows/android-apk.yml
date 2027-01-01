@@ -100,6 +100,10 @@ jobs:
         run: gradle --no-daemon -p . :app:testDebugUnitTest
 
       - name: Assemble debug APK
+        env:
+          # Public values: where the project catalog lives and its publishable key.
+          ASTRA_CATALOG_URL: ${{ vars.ASTRA_CATALOG_URL }}
+          ASTRA_CATALOG_KEY: ${{ vars.ASTRA_CATALOG_KEY }}
         run: gradle --no-daemon -p . :app:assembleDebug
 
       - name: Validate APK package and signature

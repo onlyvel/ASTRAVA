@@ -286,11 +286,11 @@ private fun EntryDetails(hub: HubViewModel, entry: Entry, onDelete: () -> Unit) 
         }
     }
     val published = project.status == "published"
+    SecondaryButton(
+        if (published) "Unpublish" else "Publish",
+        { hub.setPublished(project, !published) }, Modifier.fillMaxWidth()
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SecondaryButton(
-            if (published) "Unpublish" else "Publish",
-            { hub.setPublished(project, !published) }, Modifier.weight(1f)
-        )
         IconAction(AstravaIcons.Refresh, "Check GitHub for new releases", { hub.refreshProject(project) })
         IconAction(AstravaIcons.Github, "Open on GitHub", {
             context.openWeb("https://github.com/${project.owner}/${project.repo}")

@@ -143,12 +143,14 @@ internal fun ContentScreen(
     val templates = counts[PackKind.WORLD] ?: 0
     val other = (counts[PackKind.INTERFACE] ?: 0) + (counts[PackKind.UNKNOWN] ?: 0)
     val active = downloads.count { it.isActive }
+    // An empty view carries no number; the tabs then fit more screens.
+    fun some(count: Int) = count.takeIf { it > 0 }
     val tabs = buildList {
-        add(Segment(ContentTab.ALL, "All", all.size))
-        add(Segment(PackKind.BEHAVIOR.key, "Add-ons", counts[PackKind.BEHAVIOR] ?: 0))
-        add(Segment(PackKind.RESOURCE.key, "Resource packs", counts[PackKind.RESOURCE] ?: 0))
-        add(Segment(ContentTab.WORLDS, "Worlds", worlds.size))
-        add(Segment(PackKind.SKIN.key, "Skins", counts[PackKind.SKIN] ?: 0))
+        add(Segment(ContentTab.ALL, "All", some(all.size)))
+        add(Segment(PackKind.BEHAVIOR.key, "Add-ons", some(counts[PackKind.BEHAVIOR] ?: 0)))
+        add(Segment(PackKind.RESOURCE.key, "Resource packs", some(counts[PackKind.RESOURCE] ?: 0)))
+        add(Segment(ContentTab.WORLDS, "Worlds", some(worlds.size)))
+        add(Segment(PackKind.SKIN.key, "Skins", some(counts[PackKind.SKIN] ?: 0)))
         if (templates > 0) add(Segment(PackKind.WORLD.key, "Templates", templates))
         if (other > 0) add(Segment(ContentTab.OTHER, "Other", other))
         add(Segment(ContentTab.IMPORTS, "Imports"))
@@ -207,7 +209,10 @@ internal fun ContentScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val roomForSearch = maxWidth / LocalDensity.current.fontScale >= 880.dp
+        val room = maxWidth / LocalDensity.current.fontScale
+        val roomForSearch = room >= 980.dp
+        // On a small screen the views need the width more than the button's label does.
+        val roomForLabel = room >= 640.dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
             TabbedHeader(tabs, view, onTab) {
                 if (listing) {
@@ -222,7 +227,11 @@ internal fun ContentScreen(
                 }
                 IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh,
                     enabled = loadState != LoadState.Loading)
-                PrimaryButton("Import", onImport, icon = AstravaIcons.Import, busy = importing)
+                if (roomForLabel) {
+                    PrimaryButton("Import", onImport, icon = AstravaIcons.Import, busy = importing)
+                } else {
+                    IconAction(AstravaIcons.Import, "Import", onImport, enabled = !importing)
+                }
             }
             if (listing && searching && !roomForSearch) {
                 SearchField(query, { query = it }, "Search your library", Modifier.fillMaxWidth())

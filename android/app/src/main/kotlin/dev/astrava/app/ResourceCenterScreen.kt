@@ -156,7 +156,7 @@ private fun Discover(hub: HubViewModel, modifier: Modifier, onSeeAll: (CatalogSo
                             trending.items.forEachIndexed { index, project ->
                                 ProjectRow(
                                     project, rank = index + 1,
-                                    figure = "${formatCount(project.weekDownloads)} downloads"
+                                    figure = "${formatCount(project.weekDownloads)} this week"
                                 ) { hub.open(project) }
                             }
                         }

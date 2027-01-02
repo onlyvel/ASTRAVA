@@ -334,9 +334,11 @@ private fun Step(label: String, done: Boolean?, note: String?) {
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, Modifier.weight(1f), color = Astrava.White, style = MaterialTheme.typography.bodySmall)
-        if (note != null) {
-            Text(note, color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(label, color = Astrava.White, style = MaterialTheme.typography.bodySmall)
+            if (note != null) {
+                Text(note, color = Astrava.TextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

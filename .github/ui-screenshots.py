@@ -272,7 +272,7 @@ def open_project(name):
     nav("discover")
     if find(["Back to the list"]):
         tap("Back to the list")
-    tap("Discover")
+    tap("Discover", rightmost=True)
     if not wait_for("Trending this week"):
         return False
     for _ in range(4):
@@ -342,7 +342,7 @@ def browse_flow():
         for _ in range(8):
             sh("input keyevent 67")
         time.sleep(2)
-    tap("Discover")
+    tap("Discover", rightmost=True)
 
 
 def details_flow():
@@ -620,11 +620,15 @@ def offline_flow():
     shot("p-offline-discover")
     texts("offline discover")
     tap("Browse")
-    time.sleep(5)
+    time.sleep(2)
+    tap("Refresh")
+    time.sleep(6)
     check("browse explains that the catalog is unreachable", has("Could not reach the catalog"))
     shot("p-offline-browse")
-    tap("Discover")
     reverse()
+    tap("Refresh")
+    check("browse recovers when the catalog is back", wait_for("Midnight Textures", 20))
+    tap("Discover", rightmost=True)
 
 
 def layout_flow(tag):
@@ -638,7 +642,7 @@ def layout_flow(tag):
     tap("Browse")
     time.sleep(3)
     shot(f"{tag}-browse")
-    tap("Discover")
+    tap("Discover", rightmost=True)
     if open_project("Midnight Textures"):
         time.sleep(5)
         shot(f"{tag}-project")
@@ -649,14 +653,19 @@ def layout_flow(tag):
     nav("content")
     time.sleep(2)
     shot(f"{tag}-content")
-    if tap("Castle Behaviour"):
+    if find(["Castle Behaviour"]) and tap("Castle Behaviour"):
         shot(f"{tag}-content-item")
         if tag == "n":
             back()
-    tap("Imports", contains=True)
+    for _ in range(3):
+        if find(["Imports"]):
+            break
+        width, height = screen()
+        sh(f"input swipe {int(width * 0.5)} {int(height * 0.14)} {int(width * 0.2)} {int(height * 0.14)} 300")
+        time.sleep(1)
+    tap("Imports")
     time.sleep(2)
     shot(f"{tag}-imports")
-    tap("All")
     nav("projects")
     tap("My projects")
     time.sleep(2)

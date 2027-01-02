@@ -90,7 +90,9 @@ await publish("aurora-studio", "midnight-textures", midnight, { icon: "midnight-
 
 execFileSync(`${process.env.PG_BIN}/psql`, ["-q", "-v", "ON_ERROR_STOP=1", "-h", "localhost", "-p", "54329",
   "-U", "postgres", "-d", "postgres", "-c",
-  "update public.projects set featured = true where repo_name in ('midnight-textures','castle-pack')"]);
+  "update public.projects set featured = true where repo_name in ('midnight-textures','castle-pack'); " +
+  "insert into public.download_snapshots (project_id, day, total) select id, current_date - 8, " +
+  "greatest(total_downloads - 7 * length(name), 0) from public.projects"]);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 

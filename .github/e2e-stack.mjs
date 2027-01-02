@@ -137,7 +137,7 @@ createServer(async (request, response) => {
   for (let offset = 0; offset < body.length; offset += 128 * 1024) {
     if (response.destroyed) return log(`client left at ${start + offset} bytes`);
     response.write(body.subarray(offset, offset + 128 * 1024));
-    await wait(250);
+    await wait(500);
   }
   response.end();
 }).listen(54341, "127.0.0.1", () => log("review catalog ready"));

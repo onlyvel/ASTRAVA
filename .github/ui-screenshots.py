@@ -137,6 +137,23 @@ def tap(*labels, **options):
     return True
 
 
+def tap_tab(label):
+    """Taps a library view, scrolling the tab row when the view is off screen."""
+    anchor = find(["Import"], rightmost=True)
+    width, _ = screen()
+    for start, end in (None, None), (0.6, 0.25), (0.25, 0.7), (0.25, 0.7):
+        if start is not None and anchor is not None:
+            y = (anchor[1] + anchor[3]) // 2
+            sh(f"input swipe {int(width * start)} {y} {int(width * end)} {y} 300")
+            time.sleep(1)
+        box = find([label]) or (find([label], contains=True) if len(label) > 3 else None)
+        if box is not None:
+            tap_box(box)
+            return True
+    log(f"tab not found: {label}")
+    return False
+
+
 profile = ["phone"]
 font = [1.0]
 
@@ -404,7 +421,8 @@ def pause_flow():
     check("pause keeps what arrived", has("Paused at"))
     shot("p-sky-paused")
     nav("content")
-    tap("Downloads", contains=True)
+    shot("p-content-tabs")
+    tap_tab("Downloads")
     time.sleep(2)
     check("paused download is listed in Content Manager", has("Sky Island") and has("Paused at"))
     shot("p-content-downloads-paused")
@@ -416,12 +434,13 @@ def pause_flow():
     time.sleep(2)
     shot("p-notification")
     texts("notification shade")
+    check("the download keeps a notification while away", has("ASTRA") or has("Sky Island"))
     sh("cmd statusbar collapse")
-    time.sleep(25)
+    time.sleep(40)
     sh(f"am start -W -n {ACTIVITY}")
     time.sleep(4)
     nav("content")
-    tap("Downloads", contains=True)
+    tap_tab("Downloads")
     time.sleep(2)
     check("download finished while the app was away", has("Completed") and not has("Paused at"))
     log_text = server_log()
@@ -442,27 +461,27 @@ def mismatch_flow():
 
 def content_flow():
     nav("content")
-    tap("All", contains=False)
+    tap_tab("All")
     time.sleep(2)
     listed = words()
     for name in ("Midnight Textures", "Castle Behaviour", "Sky Island", "Lantern Lights"):
         check(f"Content Manager holds {name}", name.lower() in listed.lower())
     check("refused file is not in the library", "broken mirage" not in listed.lower())
     shot("p-content-all")
-    tap("Resource packs", contains=True)
+    tap_tab("Resource packs")
     time.sleep(1)
     shot("p-content-resource-packs")
-    tap("Worlds", contains=True)
+    tap_tab("Worlds")
     time.sleep(1)
     shot("p-content-worlds")
-    tap("All")
+    tap_tab("All")
     tap("Search your library")
     sh("input text castle")
     time.sleep(2)
     hide_keyboard()
     check("library search narrows", has("Castle Behaviour") and not has("Lantern Lights"))
     shot("p-content-search")
-    tap("Search your library")
+    tap("Search your library", rightmost=True)
     time.sleep(1)
     tap("Midnight Textures")
     shot("p-content-selected")

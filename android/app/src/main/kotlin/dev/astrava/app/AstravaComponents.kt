@@ -3,6 +3,7 @@ package dev.astrava.app
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -44,16 +47,20 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -306,6 +313,7 @@ internal fun IconAction(
 internal data class Segment(val key: String, val label: String, val count: Int? = null)
 
 /** A row of views over one list. The current one is underlined. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SegmentedTabs(
     segments: List<Segment>,
@@ -314,12 +322,43 @@ internal fun SegmentedTabs(
     modifier: Modifier = Modifier
 ) {
     val tick = rememberTapFeedback()
-    Row(modifier.horizontalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    val current = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) {
+        // The tab has no position to scroll to until it has been laid out once.
+        withFrameNanos { }
+        current.bringIntoView()
+    }
+    Row(
+        modifier
+            // The edge fades where more views continue off screen.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val fade = 32.dp.toPx()
+                if (scroll.canScrollBackward) {
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+                if (scroll.canScrollForward) {
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Black, Color.Transparent), size.width - fade, size.width
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+            }
+            .horizontalScroll(scroll)
+    ) {
         segments.forEach { segment ->
             val active = segment.key == selected
             val color = if (active) Astrava.White else Astrava.TextSecondary
             Row(
                 Modifier.heightIn(min = Astrava.TouchTarget)
+                    .then(if (active) Modifier.bringIntoViewRequester(current) else Modifier)
                     .selectable(selected = active, role = Role.Tab) {
                         tick()
                         onSelect(segment.key)
@@ -335,7 +374,7 @@ internal fun SegmentedTabs(
                             )
                         }
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(segment.label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)

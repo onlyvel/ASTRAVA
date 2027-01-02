@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -250,7 +252,13 @@ internal fun TableRow(
 
 /** Narrows a list by name as the user types. */
 @Composable
-internal fun SearchField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+internal fun SearchField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null
+) {
     Row(
         modifier.heightIn(min = Astrava.TouchTarget)
             .clip(Astrava.ItemShape)
@@ -264,7 +272,9 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, label: Strin
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = Astrava.White),
             cursorBrush = SolidColor(Astrava.Silver),
-            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+            modifier = Modifier.weight(1f)
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .semantics { contentDescription = label },
             decorationBox = { field ->
                 Row(
                     Modifier.heightIn(min = Astrava.TouchTarget).padding(start = 12.dp),

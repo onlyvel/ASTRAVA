@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,7 +212,9 @@ internal fun ContentScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxWidth / LocalDensity.current.fontScale
         val roomForSearch = room >= 980.dp
-        // On a small screen the views need the width more than the button's label does.
+        // On smaller screens the views need the width: the library refreshes by itself after
+        // every change, and the narrowest drop the button's label too.
+        val roomForRefresh = room >= 900.dp
         val roomForLabel = room >= 640.dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Astrava.Gap)) {
             TabbedHeader(tabs, view, onTab) {
@@ -225,8 +228,10 @@ internal fun ContentScreen(
                         })
                     }
                 }
-                IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh,
-                    enabled = loadState != LoadState.Loading)
+                if (roomForRefresh) {
+                    IconAction(AstravaIcons.Refresh, "Refresh library", onRefresh,
+                        enabled = loadState != LoadState.Loading)
+                }
                 if (roomForLabel) {
                     PrimaryButton("Import", onImport, icon = AstravaIcons.Import, busy = importing)
                 } else {
@@ -234,7 +239,9 @@ internal fun ContentScreen(
                 }
             }
             if (listing && searching && !roomForSearch) {
-                SearchField(query, { query = it }, "Search your library", Modifier.fillMaxWidth())
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                SearchField(query, { query = it }, "Search your library", Modifier.fillMaxWidth(), focus)
             }
             val rest = Modifier.weight(1f).fillMaxWidth()
             if (!listing) {

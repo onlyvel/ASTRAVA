@@ -4,11 +4,11 @@ set -euo pipefail
 PG_BIN=${PG_BIN:-/usr/lib/postgresql/16/bin}
 POSTGREST=${POSTGREST:-postgrest}
 work=/tmp/review-db
-rm -rf "$work" && mkdir -p "$work" /tmp/fixtures
+rm -rf "$work" && mkdir -p "$work/pg" /tmp/fixtures
 as_db() { if [ "$(id -u)" = 0 ]; then runuser -u postgres -- "$@"; else sudo -u postgres "$@"; fi; }
-if [ "$(id -u)" = 0 ]; then chown postgres "$work"; else sudo chown postgres "$work"; fi
-as_db "$PG_BIN/initdb" -D "$work/data" -U postgres -A trust >/dev/null
-as_db "$PG_BIN/pg_ctl" -D "$work/data" -o "-p 54329 -k $work -c listen_addresses=localhost" -l "$work/pg.log" -w start >/dev/null
+if [ "$(id -u)" = 0 ]; then chown postgres "$work/pg"; else sudo chown postgres "$work/pg"; fi
+as_db "$PG_BIN/initdb" -D "$work/pg/data" -U postgres -A trust >/dev/null
+as_db "$PG_BIN/pg_ctl" -D "$work/pg/data" -o "-p 54329 -k $work/pg -c listen_addresses=localhost" -l "$work/pg/pg.log" -w start >/dev/null
 sql() { "$PG_BIN/psql" -q -v ON_ERROR_STOP=1 -h localhost -p 54329 -U postgres -d postgres "$@"; }
 sql < backend/supabase/tests/shim.sql
 for migration in backend/supabase/migrations/*.sql; do sql < "$migration"; done

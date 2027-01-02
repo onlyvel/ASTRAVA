@@ -152,8 +152,10 @@ test("only the publisher can change, unpublish or delete a project", async () =>
 test("whoever controls the repository can take the listing back", async () => {
   const first = await published();
   stack.github.repos.get("maker/castle").verify = line(otherKey);
-  const second = await call({ action: "publish", key: otherKey, form, icon: png });
+  const newIcon = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]).toString("base64");
+  const second = await call({ action: "publish", key: otherKey, form, icon: newIcon });
   assert.equal(second.data.project.id, first.id);
+  assert.equal(stack.icons.size, 1);
   assert.equal((await call({ action: "delete", key, project_id: first.id })).error.code, "NOT_OWNER");
   assert.equal(sql("select count(*) from public.projects"), "1");
 });

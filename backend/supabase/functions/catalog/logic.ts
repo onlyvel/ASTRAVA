@@ -111,6 +111,8 @@ async function publish(body: Json, env: Env, database: Database, github: GitHub)
     status: "published",
   };
   const id = await database.save(existing ? existing.id as string : null, fields, source.releases);
+  // Publishing a listed repository again may bring a new icon; the old file goes.
+  if (existing && existing.icon_url !== fields.icon_url) await database.removeIcon(env, existing.icon_url as string);
   return publicShape(await database.project(id));
 }
 
